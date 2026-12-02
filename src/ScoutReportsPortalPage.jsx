@@ -1632,10 +1632,14 @@ export default function ScoutReportsPortalPage() {
                       </div>
                     )}
 
-                    {packageIndex === 0 && group.property?.id && group.org?.id && <TenantComparisonControl
-                      expanded={isPackageExpanded(reportPackage)}
-                      propertyId={group.property.id} propertyName={group.property.name} orgId={group.org.id} accessToken={session.access_token}
-                    />}
+                    {packageIndex === 0 && group.property?.id && group.org?.id && <div className={isPackageExpanded(reportPackage) ? "mt-4 flex flex-wrap items-start gap-4 border-t border-border pt-4" : "hidden"}>
+                      <TenantComparisonControl expanded={isPackageExpanded(reportPackage)}
+                        propertyId={group.property.id} propertyName={group.property.name} orgId={group.org.id} accessToken={session.access_token}
+                      />
+                      <TenantComparisonControl variant="follow_up_property" expanded={isPackageExpanded(reportPackage)}
+                        propertyId={group.property.id} propertyName={group.property.name} orgId={group.org.id} accessToken={session.access_token}
+                      />
+                    </div>}
                     {isPackageExpanded(reportPackage) && (
                       <div className="mt-4 grid gap-3">
                         <section>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { selectComparisonPackages, tenantPath } from '../api-lib/tenantComparison.js';
+import { FOLLOW_UP_RENDER_VERSION, TENANT_RENDER_VERSION, selectComparisonPackages, tenantPath } from '../api-lib/tenantComparison.js';
 import { completePunchListRows, pagedRowsResult, validateCompletePdfStatuses } from '../api/punch-list.js';
 import { comparisonOptions, createTenantComparisonHandler } from '../api/tenant-comparison.js';
 import { buildSnapshotPhotoMetadata } from '../api/_reportPortalShared.js';
@@ -53,10 +53,11 @@ test('complete export pagination includes rows beyond the old 250 row cap and fa
 });
 test('tenant output uses a distinct property-scoped temporary path', () => {
   assert.equal(tenantPath({ org_id: 'o', property_id: 'p', id: 'r' }), 'orgs/o/properties/p/tenant-comparisons/r.pdf');
+  assert.equal(tenantPath({ org_id: 'o', property_id: 'p', id: 'r', kind: 'follow_up_property' }), 'orgs/o/properties/p/follow-up-property-reports/r.pdf');
 });
 
 const uuid = '11111111-1111-1111-1111-111111111111';
-function statusHarness({ user = 'user', allowed = true, row = null, property = true } = {}) {
+function statusHarness({ user = 'user', allowed = true, row = null, property = true, kind = 'tenant_comparison', renderVersion = TENANT_RENDER_VERSION } = {}) {
   const calls = [];
   const service = {
     from(table) {
@@ -67,12 +68,12 @@ function statusHarness({ user = 'user', allowed = true, row = null, property = t
     storage: { from(bucket) { return { async createSignedUrl(path, seconds) { calls.push([bucket, path, seconds]); return { data: { signedUrl: 'https://example.test/download' }, error: null }; } }; } },
   };
   const handler = createTenantComparisonHandler({ authenticate: async () => user ? { user: { id: user } } : { error: 'Authentication required.' },
-    serviceClient: () => service, propertyAccess: async () => ({ canAccessProperty: () => allowed }) });
+    serviceClient: () => service, propertyAccess: async () => ({ canAccessProperty: () => allowed }), kind, renderVersion });
   const res = { statusCode: null, body: null, setHeader() {}, status(value) { this.statusCode = value; return this; }, json(body) { this.body = body; return this; } };
   return { handler, res, calls };
 }
 test('temporary tenant download rejects unauthenticated, wrong-user, inaccessible-property and expired requests', async () => {
-  const row = { id: uuid, requested_by: 'user', org_id: uuid, property_id: uuid, status: 'ready', expires_at: new Date(Date.now() + 60000).toISOString() };
+  const row = { id: uuid, requested_by: 'user', org_id: uuid, property_id: uuid, kind: 'tenant_comparison', renderer_version: TENANT_RENDER_VERSION, status: 'ready', expires_at: new Date(Date.now() + 60000).toISOString() };
   row.storage_path = tenantPath(row);
   for (const [options, status] of [[{ user: null }, 401], [{ user: 'other', row }, 404], [{ allowed: false, row }, 404],
     [{ row, property: false }, 404], [{ row: { ...row, expires_at: '2000-01-01' } }, 410], [{ row: { ...row, storage_path: 'other-property/file.pdf' } }, 404]]) {
@@ -83,7 +84,7 @@ test('temporary tenant download rejects unauthenticated, wrong-user, inaccessibl
   }
 });
 test('authorized tenant download signs only its expected temporary path and bounds expiry', async () => {
-  const row = { id: uuid, requested_by: 'user', org_id: uuid, property_id: uuid, status: 'ready', expires_at: new Date(Date.now() + 60000).toISOString() };
+  const row = { id: uuid, requested_by: 'user', org_id: uuid, property_id: uuid, kind: 'tenant_comparison', renderer_version: TENANT_RENDER_VERSION, status: 'ready', expires_at: new Date(Date.now() + 60000).toISOString() };
   row.storage_path = tenantPath(row);
   const h = statusHarness({ row });
   await h.handler({ method: 'GET', query: { requestId: uuid } }, h.res);
@@ -91,6 +92,19 @@ test('authorized tenant download signs only its expected temporary path and boun
   assert.equal(h.res.body.downloadUrl, 'https://example.test/download');
   const call = h.calls.find((call) => call[0] === 'scoutcapture-on-demand');
   assert.ok(call[2] > 0 && call[2] <= 60);
+});
+
+test('each comparison endpoint signs only its own report kind', async () => {
+  const row = { id: uuid, requested_by: 'user', org_id: uuid, property_id: uuid, kind: 'follow_up_property',
+    renderer_version: FOLLOW_UP_RENDER_VERSION, status: 'ready', expires_at: new Date(Date.now() + 60000).toISOString() };
+  row.storage_path = tenantPath(row);
+  const tenant = statusHarness({ row });
+  await tenant.handler({ method: 'GET', query: { requestId: uuid } }, tenant.res);
+  assert.equal(tenant.res.statusCode, 404);
+  const followUp = statusHarness({ row, kind: 'follow_up_property', renderVersion: FOLLOW_UP_RENDER_VERSION });
+  await followUp.handler({ method: 'GET', query: { requestId: uuid } }, followUp.res);
+  assert.equal(followUp.res.statusCode, 200);
+  assert.equal(followUp.calls.find((call) => call[0] === 'scoutcapture-on-demand')?.[1], row.storage_path);
 });
 
 test('the baseline selector reads every page after hundreds of selective visits', async () => {

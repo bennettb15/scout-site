@@ -33,3 +33,10 @@ test('dispatch errors are retained for retry instead of silently stranding the r
   assert.equal(await dispatchTenantRequest(service, 'request', { origin: 'https://example.test', serviceKey: 'key', fetcher: async () => ({ ok: false, status: 502 }) }), 'retrying');
   assert.equal(service.updates.at(-1).last_error, 'dispatch_http_502');
 });
+test('Follow Up Property Report dispatch uses its distinct request key', async () => {
+  await dispatchTenantRequest(database(), 'request', { origin: 'https://example.test', serviceKey: 'key', kind: 'follow_up_property',
+    fetcher: async (_url, options) => {
+      assert.deepEqual(JSON.parse(options.body), { follow_up_property_request_id: 'request' });
+      return { ok: true };
+    } });
+});

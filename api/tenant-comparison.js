@@ -9,10 +9,12 @@ export function tenantRequestSummary(row) {
     afterPackageId: row.after_package_id, expiresAt: row.expires_at, progressStep: row.progress_step || row.status };
 }
 
-export async function activeTenantRequest(service, userId, orgId, propertyId, beforeId = null, afterId = null, includeFailed = false) {
+export async function activeTenantRequest(service, userId, orgId, propertyId, beforeId = null, afterId = null, includeFailed = false, report = {}) {
+  const kind = report.kind || 'tenant_comparison';
+  const renderVersion = report.renderVersion || TENANT_RENDER_VERSION;
   let query = service.from('on_demand_report_requests').select('*')
     .eq('org_id', orgId).eq('property_id', propertyId).eq('requested_by', userId)
-    .eq('kind', 'tenant_comparison').eq('renderer_version', TENANT_RENDER_VERSION)
+    .eq('kind', kind).eq('renderer_version', renderVersion)
     .in('status', includeFailed ? ['queued', 'generating', 'ready', 'failed'] : ['queued', 'generating', 'ready']).gt('expires_at', new Date().toISOString());
   if (beforeId) query = query.eq('before_package_id', beforeId);
   if (afterId) query = query.eq('after_package_id', afterId);
@@ -56,9 +58,12 @@ export async function comparisonOptions(service, orgId, propertyId, { onlyIds = 
   return packages.filter((p) => !seen.has(p.session_id) && seen.add(p.session_id));
 }
 
-export function createTenantComparisonHandler({ authenticate = authenticateRequest, serviceClient = createServiceClient, propertyAccess = loadUserPortalPropertyAccess } = {}) {
+export function createTenantComparisonHandler({ authenticate = authenticateRequest, serviceClient = createServiceClient, propertyAccess = loadUserPortalPropertyAccess,
+  kind = 'tenant_comparison', renderVersion = TENANT_RENDER_VERSION, reportName = 'tenant comparison' } = {}) {
 return async function handler(req, res) {
   if (!methodAllowed(req, res, ['GET', 'POST', 'OPTIONS'])) return;
+  const report = { kind, renderVersion };
+  const dispatch = (service, requestId) => dispatchTenantRequest(service, requestId, { kind });
   try {
     const auth = await authenticate(req);
     if (auth.error) return sendJson(res, 401, { error: auth.error });
@@ -69,14 +74,14 @@ return async function handler(req, res) {
       if (!isUuid(id)) return sendJson(res, 400, { error: 'Invalid request.' });
       const { data: row, error } = await service.from('on_demand_report_requests').select('*').eq('id', id).maybeSingle();
       if (error) throw error;
-      if (!row || row.requested_by !== auth.user.id || !access.canAccessProperty(row.org_id, row.property_id)) return sendJson(res, 404, { error: 'Report request not found.' });
+      if (!row || row.kind !== kind || row.requested_by !== auth.user.id || !access.canAccessProperty(row.org_id, row.property_id)) return sendJson(res, 404, { error: 'Report request not found.' });
       const { data: property } = await service.from('properties').select('id').eq('id', row.property_id).eq('org_id', row.org_id).is('deleted_at', null).maybeSingle();
       if (!property) return sendJson(res, 404, { error: 'Property not found.' });
       if (new Date(row.expires_at).getTime() <= Date.now()) return sendJson(res, 410, { error: 'This temporary download expired. Generate it again.' });
-      if (row.status === 'failed') return sendJson(res, 200, { status: 'failed', error: 'The comparison could not be generated. Please try again.' });
+      if (row.status === 'failed') return sendJson(res, 200, { status: 'failed', error: `The ${reportName} could not be generated. Please try again.` });
       if (row.status !== 'ready') {
-        const dispatch = row.status === 'queued' ? await dispatchTenantRequest(service, row.id) : null;
-        return sendJson(res, 200, { ...tenantRequestSummary(row), dispatch, dispatchDelayed: String(row.last_error || '').startsWith('dispatch_') });
+        const dispatchResult = row.status === 'queued' ? await dispatch(service, row.id) : null;
+        return sendJson(res, 200, { ...tenantRequestSummary(row), dispatch: dispatchResult, dispatchDelayed: String(row.last_error || '').startsWith('dispatch_') });
       }
       if (row.storage_path !== tenantPath(row)) return sendJson(res, 404, { error: 'Download unavailable.' });
       const seconds = Math.min(300, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
@@ -95,22 +100,22 @@ return async function handler(req, res) {
     if (!property) return sendJson(res, 404, { error: 'Property not found.' });
     if (req.method === 'GET') {
       if (getQueryValue(req, 'current') === '1') {
-        const row = await activeTenantRequest(service, auth.user.id, orgId, propertyId);
-        const dispatch = row?.status === 'queued' ? await dispatchTenantRequest(service, row.id) : null;
-        return sendJson(res, 200, { request: tenantRequestSummary(row), dispatch,
+        const row = await activeTenantRequest(service, auth.user.id, orgId, propertyId, null, null, false, report);
+        const dispatchResult = row?.status === 'queued' ? await dispatch(service, row.id) : null;
+        return sendJson(res, 200, { request: tenantRequestSummary(row), dispatch: dispatchResult,
           dispatchDelayed: String(row?.last_error || '').startsWith('dispatch_') });
       }
       if (getQueryValue(req, 'lookup') === '1') {
         const beforeId = getQueryValue(req, 'beforePackageId');
         const afterId = getQueryValue(req, 'afterPackageId');
         if (!isUuid(beforeId) || !isUuid(afterId)) return sendJson(res, 400, { error: 'Choose valid report versions.' });
-        const row = await activeTenantRequest(service, auth.user.id, orgId, propertyId, beforeId, afterId, true);
-        const dispatch = row?.status === 'queued' ? await dispatchTenantRequest(service, row.id) : null;
-        return sendJson(res, 200, { request: tenantRequestSummary(row), dispatch,
+        const row = await activeTenantRequest(service, auth.user.id, orgId, propertyId, beforeId, afterId, true, report);
+        const dispatchResult = row?.status === 'queued' ? await dispatch(service, row.id) : null;
+        return sendJson(res, 200, { request: tenantRequestSummary(row), dispatch: dispatchResult,
           dispatchDelayed: String(row?.last_error || '').startsWith('dispatch_') });
       }
       const [packages, latest] = await Promise.all([
-        comparisonOptions(service, orgId, propertyId), activeTenantRequest(service, auth.user.id, orgId, propertyId),
+        comparisonOptions(service, orgId, propertyId), activeTenantRequest(service, auth.user.id, orgId, propertyId, null, null, false, report),
       ]);
       return sendJson(res, 200, { versions: packages.map((p) => ({ id: p.id, sessionType: p.sessionType, date: p.session_completed_at, sessionId: p.session_id })), latestRequest: tenantRequestSummary(latest) });
     }
@@ -124,19 +129,19 @@ return async function handler(req, res) {
     try { selected = selectComparisonPackages(packages, body.beforePackageId, body.afterPackageId); }
     catch (error) { return sendJson(res, 400, { error: error.message }); }
     // Reuse this user's active request to avoid duplicate worker builds on double-click/reload.
-    const existing = await activeTenantRequest(service, auth.user.id, orgId, propertyId, selected.before.id, selected.after.id);
+    const existing = await activeTenantRequest(service, auth.user.id, orgId, propertyId, selected.before.id, selected.after.id, false, report);
     if (existing) {
-      if (existing.status === 'queued') await dispatchTenantRequest(service, existing.id);
+      if (existing.status === 'queued') await dispatch(service, existing.id);
       return sendJson(res, 202, tenantRequestSummary(existing));
     }
     const { data: row, error } = await service.from('on_demand_report_requests').insert({ org_id: orgId, property_id: propertyId,
-      requested_by: auth.user.id, renderer_version: TENANT_RENDER_VERSION, before_package_id: selected.before.id, after_package_id: selected.after.id }).select('*').single();
+      requested_by: auth.user.id, kind, renderer_version: renderVersion, before_package_id: selected.before.id, after_package_id: selected.after.id }).select('*').single();
     if (error) throw error;
     // The authenticated function dispatches the existing report worker. Scheduled polling is the fallback.
-    await dispatchTenantRequest(service, row.id);
+    await dispatch(service, row.id);
     return sendJson(res, 202, tenantRequestSummary(row));
   } catch {
-    return sendJson(res, 500, { error: 'Unable to prepare tenant comparison.' });
+    return sendJson(res, 500, { error: `Unable to prepare ${reportName}.` });
   }
 }
 }
