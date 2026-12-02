@@ -1,6 +1,6 @@
 export const TENANT_BUCKET = 'scoutcapture-on-demand';
-export const TENANT_RENDER_VERSION = 'tenant-comparison-v3';
-export const FOLLOW_UP_RENDER_VERSION = 'follow-up-property-v1';
+export const TENANT_RENDER_VERSION = 'tenant-comparison-v4';
+export const FOLLOW_UP_RENDER_VERSION = 'follow-up-property-v2';
 export const isUuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value || ''));
 export function tenantPath(row) {
   const folder = row.kind === 'punchlist_all' ? 'punchlists' : row.kind === 'follow_up_property' ? 'follow-up-property-reports' : 'tenant-comparisons';
