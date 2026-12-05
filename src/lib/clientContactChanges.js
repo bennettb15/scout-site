@@ -36,6 +36,7 @@ export async function saveClientContactChanges({ properties, drafts, accessToken
     const results = await Promise.all(batch.map(async (property) => {
       const draft = contactDraftForProperty(property, drafts);
       try {
+        if (!draft.clientName.trim()) throw new Error("Primary contact name is required.");
         const response = await request("/api/client-details", {
           method: "PATCH",
           headers: {
@@ -69,6 +70,7 @@ export async function saveClientContactChanges({ properties, drafts, accessToken
 }
 
 export async function saveClientNameChange({ property, clientName, accessToken, request = fetch }) {
+  if (!clientName.trim()) throw new Error("Primary contact name is required.");
   const response = await request("/api/client-details", {
     method: "PATCH",
     headers: {

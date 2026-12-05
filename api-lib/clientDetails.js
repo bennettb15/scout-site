@@ -21,6 +21,9 @@ export function validateClientContact(body) {
   const clientName = body.clientName.trim();
   const clientEmail = body.clientEmail.trim().toLowerCase();
   const clientPhone = body.clientPhone.trim();
+  if (!clientName) {
+    return { error: "Primary contact name is required." };
+  }
   if (clientName.length > 160) {
     return { error: "Client name must be 160 characters or fewer." };
   }
@@ -30,7 +33,7 @@ export function validateClientContact(body) {
   if (clientPhone.length > 40 || (clientPhone && !/^[+\d().\-\s xextEXT]+$/.test(clientPhone))) {
     return { error: "Enter a valid phone number." };
   }
-  return { clientName: clientName || null, clientEmail: clientEmail || null, clientPhone: clientPhone || null };
+  return { clientName, clientEmail: clientEmail || null, clientPhone: clientPhone || null };
 }
 
 export function publicClientProperty(row, canEdit) {

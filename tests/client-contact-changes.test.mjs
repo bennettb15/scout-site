@@ -68,3 +68,22 @@ test("finishing a client-name edit saves that name with the property's current c
   assert.equal(sent.clientPhone, "6145555555");
   assert.equal(saved.clientName, "Alicia");
 });
+
+
+test("blank primary contact names are rejected before sending a save request", async () => {
+  let requests = 0;
+  const request = async () => { requests += 1; throw new Error("Unexpected request"); };
+  await assert.rejects(
+    saveClientNameChange({ property: properties[0], clientName: "   ", accessToken: "test-token", request }),
+    /Primary contact name is required/
+  );
+  const result = await saveClientContactChanges({
+    properties: [properties[0]],
+    drafts: { one: { clientName: " ", clientEmail: "", clientPhone: "" } },
+    accessToken: "test-token",
+    request,
+  });
+  assert.equal(requests, 0);
+  assert.deepEqual(result.saved, []);
+  assert.equal(result.failed[0].error, "Primary contact name is required.");
+});

@@ -37,13 +37,14 @@ test("only owners and managers can edit a granted client contact", () => {
   assert.equal(canEditClientDetails(accessFor("owner"), orgId, otherId), true);
 });
 
-test("contact changes allow clearing fields and reject invalid values", () => {
+test("contact changes require a primary name but allow clearing optional fields", () => {
   assert.deepEqual(validateClientContact({ clientName: " Jane Doe ", clientEmail: " User@Example.com ", clientPhone: " (555) 123-4567 " }), {
     clientName: "Jane Doe", clientEmail: "user@example.com", clientPhone: "(555) 123-4567",
   });
-  assert.deepEqual(validateClientContact({ clientName: "", clientEmail: "", clientPhone: "" }), {
-    clientName: null, clientEmail: null, clientPhone: null,
+  assert.deepEqual(validateClientContact({ clientName: "Jane Doe", clientEmail: "", clientPhone: "" }), {
+    clientName: "Jane Doe", clientEmail: null, clientPhone: null,
   });
+  assert.equal(validateClientContact({ clientName: "   ", clientEmail: "", clientPhone: "" }).error, "Primary contact name is required.");
   assert.ok(validateClientContact({ clientName: "Jane", clientEmail: "invalid", clientPhone: "" }).error);
   assert.ok(validateClientContact({ clientName: "Jane", clientEmail: "", clientPhone: "<script>" }).error);
   assert.ok(validateClientContact({ clientName: "x".repeat(161), clientEmail: "", clientPhone: "" }).error);

@@ -369,6 +369,10 @@ export default function ClientDetailsPage() {
     () => changedClientProperties(properties, drafts),
     [properties, drafts]
   );
+  const hasMissingPrimaryContact = changedProperties.some(
+    (property) => !contactDraftForProperty(property, drafts).clientName.trim()
+  );
+  const canSaveChanges = changedProperties.length > 0 && !hasMissingPrimaryContact;
 
   async function handleSignIn(event) {
     event.preventDefault();
@@ -486,16 +490,17 @@ export default function ClientDetailsPage() {
                 type="button"
                 data-client-save-all
                 onClick={handleSaveAll}
-                disabled={saving || changedProperties.length === 0}
+                disabled={saving || !canSaveChanges}
                 style={{
-                  backgroundColor: changedProperties.length > 0 ? BRAND_NAVY : "#e5e7eb",
-                  color: changedProperties.length > 0 ? "#ffffff" : "#64748b",
-                  borderColor: changedProperties.length > 0 ? BRAND_NAVY : "#cbd5e1",
+                  backgroundColor: canSaveChanges ? BRAND_NAVY : "#e5e7eb",
+                  color: canSaveChanges ? "#ffffff" : "#64748b",
+                  borderColor: canSaveChanges ? BRAND_NAVY : "#cbd5e1",
                 }}
                 className="h-10 min-w-[132px] rounded-lg border px-4 text-sm font-semibold shadow-sm disabled:cursor-not-allowed"
               >
                 {saving ? "Saving…" : changedProperties.length ? `Save changes (${changedProperties.length})` : "Save changes"}
               </button>
+              {hasMissingPrimaryContact && <span role="alert" className="text-xs font-medium text-red-700">Primary contact name is required to save changes.</span>}
               {saveStatus && <span role="status" className="text-xs font-medium text-green-700">{saveStatus}</span>}
             </div>
           )}
