@@ -38,18 +38,30 @@ function publicLifecycle(row) {
 }
 
 async function readAll(service) {
-  const [{ data: orgs, error: orgError }, { data: lifecycles, error: lifecycleError }] =
+  const [{ data: orgs, error: orgError }, { data: lifecycles, error: lifecycleError },
+    { data: schedules, error: scheduleError }] =
     await Promise.all([
-      service.from("orgs").select("id,name").is("deleted_at", null).order("name"),
+      service.from("orgs").select("id,name,deleted_at").order("name"),
       service.from("customer_lifecycle").select("*").order("updated_at", { ascending: false }),
+      service.from("organization_retention_schedule").select("org_id,status,last_error,updated_at"),
     ]);
-  if (orgError || lifecycleError) throw orgError || lifecycleError;
+  if (orgError || lifecycleError || scheduleError) throw orgError || lifecycleError || scheduleError;
   const byOrg = new Map((lifecycles || []).map((row) => [row.org_id, row]));
-  return (orgs || []).map((org) => ({
-    id: org.id,
-    name: org.name,
-    lifecycle: byOrg.has(org.id) ? publicLifecycle(byOrg.get(org.id)) : null,
-  }));
+  const scheduleByOrg = new Map((schedules || []).map((row) => [row.org_id, row]));
+  return (orgs || []).filter((org) => !org.deleted_at || scheduleByOrg.has(org.id)).map((org) => {
+    const schedule = scheduleByOrg.get(org.id);
+    return {
+      id: org.id,
+      name: org.name,
+      lifecycle: byOrg.has(org.id) ? publicLifecycle(byOrg.get(org.id)) : null,
+      deletion: org.deleted_at ? {
+        status: schedule?.status || "queued",
+        error: Boolean(schedule?.last_error) || (
+          schedule && new Date(schedule.updated_at).getTime() < Date.now() - 15 * 60_000
+        ),
+      } : null,
+    };
+  });
 }
 
 async function saveLifecycle(service, user, body) {

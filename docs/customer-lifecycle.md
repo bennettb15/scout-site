@@ -9,3 +9,9 @@ The private `/admin/customers` page records pilot and ongoing agreement dates fo
 - The existing organization retention process then schedules data removal after 90 days without active customer memberships. New dates do not restore revoked memberships; invite the customer again through Portal Access.
 
 Apply `supabase/migrations/202610190001_customer_lifecycle.sql` first, then `supabase/migrations/202610220001_open_ended_ongoing_access.sql`, before deploying the website code. The existing `ACCOUNT_DELETION_WORKER_ENABLED=true` production setting must remain enabled for the daily expiration job.
+
+## Manual organization deletion
+
+The same two owner logins can select an organization in Customers, choose **Delete organization**, and type its exact name to confirm. The server revokes all memberships and pending portal invites and hides the organization in one database transaction. It then starts the existing Storage-first purge immediately. The page shows progress and offers a retry if cleanup fails. The daily deletion cron can resume an interrupted purge. User login accounts are shared across organizations and remain intact.
+
+Apply `supabase/migrations/202612090001_manual_organization_deletion.sql` before deploying the website code. The migration adds the owner-requested queue and includes on-demand report downloads in Storage and database cleanup. The API is restricted to the same two owner logins; Supabase grants the new database functions only to `service_role`.

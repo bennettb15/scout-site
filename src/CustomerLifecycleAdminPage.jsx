@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Clock, RefreshCw, ShieldCheck } from "lucide-react";
+import { Check, Clock, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
 import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import AccountMenu from "./components/AccountMenu";
@@ -93,6 +93,10 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmImmediateExpiration, setConfirmImmediateExpiration] = useState(false);
+  const [confirmDeletion, setConfirmDeletion] = useState(false);
+  const [deletionName, setDeletionName] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deletionNotice, setDeletionNotice] = useState("");
 
   useEffect(() => {
     document.documentElement.style.setProperty("--brand", "#1C2742");
@@ -173,6 +177,35 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     [organizations, selectedOrgId]
   );
 
+  useEffect(() => {
+    if (!session?.access_token || !organizations.some((org) => org.deletion)) return;
+    const timer = setInterval(async () => {
+      const deletingOrgs = organizations.filter((org) => org.deletion);
+      try {
+        const updates = await Promise.all(deletingOrgs.map(async (org) => {
+          const response = await fetch(`/api/admin/organization-deletion?orgId=${encodeURIComponent(org.id)}`, {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          });
+          if (!response.ok) return null;
+          return { id: org.id, status: await response.json() };
+        }));
+        const completed = updates.some((update) => update?.status?.status === "completed");
+        if (completed) {
+          await loadCustomers(session, selectedOrgId);
+          setDeletionNotice("Organization and its data have been deleted.");
+        } else {
+          setOrganizations((current) => current.map((org) => {
+            const update = updates.find((item) => item?.id === org.id);
+            return update ? { ...org, deletion: update.status } : org;
+          }));
+        }
+      } catch {
+        // The next poll or a manual refresh can still retrieve progress.
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [session, organizations, selectedOrgId, loadCustomers]);
+
   const ongoingHasStarted = Boolean(draft.ongoingStartedAt && new Date(draft.ongoingStartedAt) <= new Date());
   const effectiveExpiration = ongoingHasStarted
     ? draft.ongoingExpiresAt
@@ -234,6 +267,35 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     }
   }
 
+  async function handleDelete(org = selectedOrg) {
+    if (!session?.access_token || !org || deleting) return;
+    setDeleting(true);
+    setError("");
+    setDeletionNotice("");
+    try {
+      const response = await fetch("/api/admin/organization-deletion", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ orgId: org.id, organizationName: org.name, confirmation: "DELETE" }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Unable to delete organization.");
+      setOrganizations((current) => current.map((row) =>
+        row.id === org.id ? { ...row, deletion: { status: "queued", error: false } } : row
+      ));
+      setConfirmDeletion(false);
+      setDeletionName("");
+      setDeletionNotice(`${org.name} is being deleted. Access has been removed; data and photos are being cleaned up.`);
+    } catch (deleteError) {
+      setError(deleteError.message || "Unable to delete organization.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <div hidden={hidden} style={{ "--brand": "#1C2742", display: hidden ? "none" : undefined }} className="min-h-screen bg-slate-50 text-foreground">
       <header className="border-b border-border bg-background">
@@ -255,7 +317,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
             <div className="text-sm font-medium text-[var(--brand)]">Private admin</div>
             <h1 className="mt-1 text-3xl font-semibold tracking-tight">Customers</h1>
             <p className="mt-2 max-w-2xl text-sm text-foreground/65">
-              Track signed pilot and ongoing dates for each organization. Only your two admin logins can view or edit these records.
+              Track pilot and ongoing dates, or remove an organization and all its data. Only your two admin logins can make these changes.
             </p>
           </div>
           {accessState === "authorized" && (
@@ -285,6 +347,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
         {accessState === "checking" && <p className="rounded-lg border border-border bg-background p-5">Checking access...</p>}
         {accessState === "denied" && <p className="rounded-lg border border-red-200 bg-red-50 p-5 text-sm font-semibold text-red-800">This customer page is limited to the two Scout owner logins.</p>}
         {error && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+        {deletionNotice && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{deletionNotice}</p>}
 
         {accessState === "authorized" && (
           <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -300,16 +363,33 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                     setConfirmImmediateExpiration(false);
                     setNotice("");
                     setError("");
+                    setConfirmDeletion(false);
+                    setDeletionName("");
                   }}
                     className={`rounded-lg px-3 py-3 text-left ${selectedOrgId === org.id ? "bg-slate-100 text-foreground" : "hover:bg-slate-50"}`}>
                     <span className="block truncate text-sm font-semibold">{org.name}</span>
-                    <span className="mt-1 block text-xs text-foreground/60">{STATUS_LABELS[org.lifecycle?.status || "untracked"]}</span>
+                    <span className="mt-1 block text-xs text-foreground/60">{org.deletion ? "Deleting organization" : STATUS_LABELS[org.lifecycle?.status || "untracked"]}</span>
                   </button>
                 ))}
               </div>
             </aside>
 
-            {selectedOrg && (
+            {selectedOrg?.deletion && (
+              <div className="min-w-0 rounded-lg border border-border bg-background p-5 shadow-sm sm:p-6">
+                <h2 className="text-xl font-semibold">{selectedOrg.name}</h2>
+                <p className="mt-3 text-sm text-foreground/70">Organization access has been removed. Its records and photos are being deleted. This page checks progress automatically.</p>
+                {selectedOrg.deletion.error && (
+                  <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    <p>Cleanup paused. Retry to continue deleting this organization.</p>
+                    <button type="button" onClick={() => handleDelete(selectedOrg)} disabled={deleting}
+                      className="mt-3 h-10 rounded-lg bg-[var(--brand)] px-4 font-semibold text-white disabled:opacity-50">
+                      {deleting ? "Retrying..." : "Retry deletion"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            {selectedOrg && !selectedOrg.deletion && (
               <form onSubmit={handleSave} className="min-w-0 rounded-lg border border-border bg-background p-4 shadow-sm sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
                   <div>
@@ -375,6 +455,30 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                   className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-5 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto">
                   <Check className="h-4 w-4" /> {saving ? "Saving..." : "Save customer dates"}
                 </button>
+                <section className="mt-8 border-t border-border pt-6">
+                  <h3 className="text-base font-semibold text-red-800">Remove organization</h3>
+                  <p className="mt-1 text-sm text-foreground/65">Permanently delete this organization, its properties, reports, photos, and other organization data. Members lose access immediately. Shared user logins remain available for other organizations.</p>
+                  {!confirmDeletion ? (
+                    <button type="button" onClick={() => { setConfirmDeletion(true); setDeletionName(""); }}
+                      className="mt-4 inline-flex h-11 items-center gap-2 rounded-lg border border-red-300 px-4 text-sm font-semibold text-red-800 hover:bg-red-50">
+                      <Trash2 className="h-4 w-4" /> Delete organization
+                    </button>
+                  ) : (
+                    <div className="mt-4 rounded-lg border border-red-300 bg-red-50 p-4">
+                      <p className="text-sm font-semibold text-red-900">To permanently delete {selectedOrg.name}, type its exact name:</p>
+                      <input type="text" value={deletionName} onChange={(event) => setDeletionName(event.target.value)}
+                        aria-label="Organization name to delete" className="mt-3 h-11 w-full rounded-lg border border-red-300 bg-white px-3 text-base" />
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button type="button" onClick={() => handleDelete()} disabled={deleting || deletionName !== selectedOrg.name}
+                          className="h-11 rounded-lg bg-red-700 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                          {deleting ? "Starting deletion..." : "Permanently delete organization"}
+                        </button>
+                        <button type="button" onClick={() => { setConfirmDeletion(false); setDeletionName(""); }}
+                          className="h-11 rounded-lg border border-border bg-white px-4 text-sm font-semibold">Cancel</button>
+                      </div>
+                    </div>
+                  )}
+                </section>
               </form>
             )}
           </div>

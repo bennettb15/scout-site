@@ -8,6 +8,7 @@ const APPROVED_BUCKETS = new Set([
   "scoutcapture-session-snapshots",
   "scoutcapture-deliverables",
   "scoutcapture-org-branding",
+  "scoutcapture-on-demand",
 ]);
 
 function assertResult(result, operation) {
@@ -26,13 +27,16 @@ async function readAllObjects(service, orgId) {
   }
 }
 
-export async function processNextOrganizationPurge(service) {
+export async function processNextOrganizationPurge(service, targetOrgId = null) {
   const trustedAdminEmails = [...adminEmailSet()];
   if (!trustedAdminEmails.length) throw new Error("Platform admin exclusion list is missing.");
   const deadline = Date.now() + WORK_BUDGET_MS;
-  const orgId = assertResult(await service.rpc("claim_next_organization_purge", {
-    trusted_admin_emails: trustedAdminEmails,
-  }), "Claim organization purge");
+  const orgId = assertResult(await service.rpc(
+    targetOrgId ? "claim_requested_organization_purge" : "claim_next_organization_purge",
+    targetOrgId
+      ? { target_org_id: targetOrgId, trusted_admin_emails: trustedAdminEmails }
+      : { trusted_admin_emails: trustedAdminEmails }
+  ), "Claim organization purge");
   if (!orgId) return { status: "idle" };
 
   try {

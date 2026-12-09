@@ -11,6 +11,9 @@
     "api/account-deletion.js": {
       "maxDuration": 300
     },
+    "api/admin/organization-deletion.js": {
+      "maxDuration": 300
+    },
     "api/tenant-comparison.js": {
       "maxDuration": 60
     },

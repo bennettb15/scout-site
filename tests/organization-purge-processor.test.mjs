@@ -12,7 +12,7 @@ function fakeService(initialObjects, { due = true, removeFails = false } = {}) {
   const service = {
     rpc(name) {
       operations.push(["rpc", name]);
-      if (name === "claim_next_organization_purge") {
+      if (name === "claim_next_organization_purge" || name === "claim_requested_organization_purge") {
         return Promise.resolve({ data: due ? "test-org" : null, error: null });
       }
       if (name === "organization_purge_storage_objects") {
@@ -62,6 +62,20 @@ test("reviewed files are removed before organization records", async () => {
   assert.equal(objects.size, 0);
   const finish = operations.findIndex((entry) => entry[1] === "finish_organization_purge");
   assert.ok(finish > operations.findIndex((entry) => entry[0] === "remove"));
+});
+
+test("owner-requested purge claims only the selected organization", async () => {
+  const { service, operations } = fakeService([]);
+  assert.equal((await processNextOrganizationPurge(service, "test-org")).status, "completed");
+  assert.equal(operations[0][1], "claim_requested_organization_purge");
+});
+
+test("newer generated report bucket is removed before records", async () => {
+  const { service, operations } = fakeService([
+    { bucket_id: "scoutcapture-on-demand", object_name: "orgs/test/report.pdf" },
+  ]);
+  assert.equal((await processNextOrganizationPurge(service)).status, "completed");
+  assert.ok(operations.some((entry) => entry[0] === "remove" && entry[1] === "scoutcapture-on-demand"));
 });
 
 test("an unreviewed bucket blocks all file and record deletion", async () => {
