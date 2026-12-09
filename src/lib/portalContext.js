@@ -10,6 +10,17 @@ function cleanId(value) {
   return text || "";
 }
 
+export function selectPortalOrganizationId(organizations, requestedOrgId, savedOrgId) {
+  const availableById = new Map(
+    organizations.filter((org) => org?.id).map((org) => [org.id.toLowerCase(), org.id])
+  );
+  for (const candidate of [requestedOrgId, savedOrgId]) {
+    const availableId = availableById.get(cleanId(candidate).toLowerCase());
+    if (availableId) return availableId;
+  }
+  return organizations[0]?.id || "";
+}
+
 export function readPortalContext(session) {
   const key = contextKey(session);
   if (!key || typeof window === "undefined" || !window.localStorage) {

@@ -17,7 +17,11 @@ import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
 import AccountMenu from "./components/AccountMenu";
 import PortalNavigation from "./components/PortalNavigation";
 import TenantComparisonControl from "./components/TenantComparisonControl";
-import { readPortalContext, writePortalContext } from "./lib/portalContext";
+import {
+  readPortalContext,
+  selectPortalOrganizationId,
+  writePortalContext,
+} from "./lib/portalContext";
 import {
   filterReportPackagesByType,
   reportPackageTypeLabel,
@@ -220,6 +224,10 @@ function photoHasIssueState(photo) {
 }
 
 export default function ScoutReportsPortalPage() {
+  const requestedOrgId = useMemo(
+    () => new URLSearchParams(window.location.search).get("orgId") || "",
+    []
+  );
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [email, setEmail] = useState("");
@@ -478,9 +486,9 @@ export default function ScoutReportsPortalPage() {
       setReportsFetchStatus(FETCH_IDLE);
       setReportsLoading(false);
       setPackages([]);
-      const savedOrgId = readPortalContext(session).orgId;
-      if (savedOrgId) {
-        loadReports(session, { orgId: savedOrgId, history: dateFilter, allowSessionRetry: true });
+      const initialOrgId = requestedOrgId || readPortalContext(session).orgId;
+      if (initialOrgId) {
+        loadReports(session, { orgId: initialOrgId, history: dateFilter, allowSessionRetry: true });
       }
       loadOrgs(session);
     } else {
@@ -1046,12 +1054,9 @@ export default function ScoutReportsPortalPage() {
     }
     if (selectedOrgId && orgOptions.some((org) => org.id === selectedOrgId)) return;
 
-    const savedContext = readPortalContext(session);
-    const savedOrgId = orgOptions.some((org) => org.id === savedContext.orgId)
-      ? savedContext.orgId
-      : "";
-    setSelectedOrgId(savedOrgId || orgOptions[0].id);
-  }, [orgOptions, reportsPropertyContextReady, selectedOrgId, session]);
+    const savedOrgId = readPortalContext(session).orgId;
+    setSelectedOrgId(selectPortalOrganizationId(orgOptions, requestedOrgId, savedOrgId));
+  }, [orgOptions, reportsPropertyContextReady, requestedOrgId, selectedOrgId, session]);
 
   useEffect(() => {
     if (!session?.access_token || !reportsPropertyContextReady || !selectedOrgId) return;
