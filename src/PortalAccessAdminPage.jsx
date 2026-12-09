@@ -1559,7 +1559,7 @@ export default function PortalAccessAdminPage({ hidden = false }) {
           <form
             onSubmit={handleCreateOrganization}
             onMouseDown={(event) => event.stopPropagation()}
-            className="w-full max-w-md rounded-lg border border-border bg-background p-5 shadow-xl"
+            className="w-full max-w-2xl rounded-lg border border-border bg-background p-5 shadow-xl"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -1585,13 +1585,13 @@ export default function PortalAccessAdminPage({ hidden = false }) {
             </div>
             <label className="mt-5 grid gap-1.5 text-sm font-medium text-foreground">
               Organization Name
-              <input
-                type="text"
+              <textarea
                 value={newOrgName}
                 onChange={(event) => setNewOrgName(event.target.value)}
                 maxLength={120}
+                rows={3}
                 autoFocus
-                className="h-11 rounded-lg border border-input bg-background px-3 text-base outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15"
+                className="min-h-24 w-full resize-y rounded-lg border border-input bg-background py-3 pl-3 pr-12 text-base leading-6 outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15"
               />
             </label>
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
