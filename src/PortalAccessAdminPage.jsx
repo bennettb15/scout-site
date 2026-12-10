@@ -1038,7 +1038,7 @@ export default function PortalAccessAdminPage({ hidden = false }) {
       </header>
 
       <main className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 md:px-6 md:py-8">
-        {session && adminStatus === "authorized" && canManageCustomerLifecycle && <AdminSectionNavigation active="portal-access" />}
+        {session && adminStatus === "authorized" && canManageCustomerLifecycle && <AdminSectionNavigation active="portal-access" canManageDraftLocks={canManageCustomerLifecycle} />}
         <div className="mb-6 flex flex-col justify-between gap-3 md:flex-row md:items-end">
           <div>
             <div className="text-sm font-medium text-[var(--brand)]">

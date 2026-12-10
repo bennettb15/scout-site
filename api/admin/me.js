@@ -4,6 +4,7 @@ import {
   normalizeEmail,
 } from "../_portalAdminShared.js";
 import { canManageCustomerLifecycle } from "../../api-lib/customerLifecycle.js";
+import { canManageDraftLocks } from "../../api-lib/draftLockAccess.js";
 import {
   authenticateRequest,
   createServiceClient,
@@ -41,5 +42,6 @@ export default async function handler(req, res) {
     isAdmin: isPlatformAdmin || managementMemberships.length > 0,
     isPlatformAdmin,
     canManageCustomerLifecycle: canManageCustomerLifecycle(email),
+    canManageDraftLocks: canManageDraftLocks(email),
   });
 }

@@ -9,6 +9,7 @@ const ClientDetailsPage = lazy(() => import("./ClientDetailsPage"));
 const ScoutPunchListPage = lazy(() => import("./ScoutPunchListPage"));
 const PortalAccessAdminPage = lazy(() => import("./PortalAccessAdminPage"));
 const CustomerLifecycleAdminPage = lazy(() => import("./CustomerLifecycleAdminPage"));
+const DraftLocksAdminPage = lazy(() => import("./DraftLocksAdminPage"));
 const ForgotPasswordPage = lazy(() => import("./ForgotPasswordPage"));
 const AccountPage = lazy(() => import("./AccountPage"));
 const PrivacyPage = lazy(() => import("./PrivacyPage"));
@@ -36,6 +37,9 @@ function AdminWorkspace() {
       </Suspense>
       <Suspense fallback={null}>
         <CustomerLifecycleAdminPage hidden={activePath !== "/admin/customers"} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <DraftLocksAdminPage hidden={activePath !== "/admin/draft-locks"} />
       </Suspense>
     </>
   );
@@ -67,7 +71,7 @@ export default function App() {
     Page = ClientDetailsPage;
   } else if (pathname === "/punch-list") {
     Page = ScoutPunchListPage;
-  } else if (pathname === "/admin/portal-access" || pathname === "/admin/customers") {
+  } else if (pathname === "/admin/portal-access" || pathname === "/admin/customers" || pathname === "/admin/draft-locks") {
     Page = AdminWorkspace;
   }
 

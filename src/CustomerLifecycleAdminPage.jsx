@@ -311,7 +311,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 md:px-6 md:py-8">
-        {accessState === "authorized" && <AdminSectionNavigation active="customers" />}
+        {accessState === "authorized" && <AdminSectionNavigation active="customers" canManageDraftLocks />}
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="text-sm font-medium text-[var(--brand)]">Private admin</div>
