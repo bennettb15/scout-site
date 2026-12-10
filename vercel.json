@@ -11,6 +11,9 @@
     "api/account-deletion.js": {
       "maxDuration": 300
     },
+    "api/tutorials.js": {
+      "includeFiles": "private/tutorials/**"
+    },
     "api/admin/organization-deletion.js": {
       "maxDuration": 300
     },
@@ -62,6 +65,10 @@
     },
     {
       "source": "/reports",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/help/scout-capture-tutorials",
       "destination": "/index.html"
     },
     {

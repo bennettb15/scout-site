@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 
 const ScoutMarketingSite = lazy(() => import("./ScoutMarketingSite"));
+const ScoutCaptureTutorialsPage = lazy(() => import("./ScoutCaptureTutorialsPage"));
 const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 const VerifiedEmailPage = lazy(() => import("./VerifiedEmailPage"));
 const ScoutReportsPortalPage = lazy(() => import("./ScoutReportsPortalPage"));
@@ -65,6 +66,8 @@ export default function App() {
     Page = SoftwareTermsPage;
   } else if (pathname === "/reports") {
     Page = ScoutReportsPortalPage;
+  } else if (pathname === "/help/scout-capture-tutorials") {
+    Page = ScoutCaptureTutorialsPage;
   } else if (pathname === "/gallery") {
     Page = GalleryPage;
   } else if (pathname === "/clients") {
