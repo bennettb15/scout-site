@@ -215,14 +215,14 @@ export default function DraftLocksAdminPage({ hidden = false }) {
   return (
     <div hidden={hidden} style={{ "--brand": "#1C2742", display: hidden ? "none" : undefined }} className="min-h-screen bg-slate-50 text-foreground">
       <header className="border-b border-border bg-background">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:flex-wrap sm:gap-3 sm:py-4 lg:flex-nowrap md:px-6">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-4 py-3 sm:flex-wrap sm:gap-3 sm:py-4 lg:flex-nowrap md:px-6">
           <a href="/" className="inline-flex items-center"><img src="/Scout Only Logo Navy Dark NEW.png" alt="SCOUT" className="h-7 w-auto object-contain max-[350px]:h-6 sm:h-10 md:h-11" /></a>
           <div className="flex shrink-0 items-center gap-2"><PortalNavigation active="admin" />
             {session && <AccountMenu onSignOut={() => supabase?.auth.signOut()} canOpenAdmin={accessState === "authorized"} adminActive />}
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6 md:px-6 md:py-8">
+      <main className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 md:py-8">
         {accessState === "authorized" && <AdminSectionNavigation active="draft-locks" canManageDraftLocks />}
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div><div className="text-sm font-medium text-[var(--brand)]">Private admin</div>
