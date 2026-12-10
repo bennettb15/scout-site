@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Images, KeyRound, RefreshCw, Trash2 } from "lucide-react";
 import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
 import AccountMenu from "./components/AccountMenu";
@@ -141,6 +141,7 @@ export default function DraftLocksAdminPage({ hidden = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const lastRequest = useRef({ token: null, hidden: true });
 
   useEffect(() => {
     document.documentElement.style.setProperty("--brand", "#1C2742");
@@ -173,8 +174,19 @@ export default function DraftLocksAdminPage({ hidden = false }) {
   }, []);
 
   useEffect(() => {
-    if (!session?.access_token) { setAccessState("signed-out"); setDrafts([]); return; }
-    if (!hidden) { setAccessState("checking"); loadDrafts(session); }
+    const token = session?.access_token;
+    if (!token) {
+      lastRequest.current = { token: null, hidden };
+      setAccessState("signed-out");
+      setDrafts([]);
+      return;
+    }
+    const previous = lastRequest.current;
+    lastRequest.current = { token, hidden };
+    if (previous.token !== token || (previous.hidden && !hidden)) {
+      setAccessState((current) => current === "authorized" ? current : "checking");
+      loadDrafts(session);
+    }
   }, [session, hidden, loadDrafts]);
 
   async function signIn(event) {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense } from "react";
 
 const ScoutMarketingSite = lazy(() => import("./ScoutMarketingSite"));
 const ScoutCaptureTutorialsPage = lazy(() => import("./ScoutCaptureTutorialsPage"));
@@ -8,43 +8,13 @@ const ScoutReportsPortalPage = lazy(() => import("./ScoutReportsPortalPage"));
 const GalleryPage = lazy(() => import("./GalleryPage"));
 const ClientDetailsPage = lazy(() => import("./ClientDetailsPage"));
 const ScoutPunchListPage = lazy(() => import("./ScoutPunchListPage"));
-const PortalAccessAdminPage = lazy(() => import("./PortalAccessAdminPage"));
-const CustomerLifecycleAdminPage = lazy(() => import("./CustomerLifecycleAdminPage"));
-const DraftLocksAdminPage = lazy(() => import("./DraftLocksAdminPage"));
+const AdminWorkspace = lazy(() => import("./AdminWorkspace"));
 const ForgotPasswordPage = lazy(() => import("./ForgotPasswordPage"));
 const AccountPage = lazy(() => import("./AccountPage"));
 const PrivacyPage = lazy(() => import("./PrivacyPage"));
 const TermsPage = lazy(() => import("./TermsPage"));
 const ServiceTermsPage = () => <TermsPage kind="service" />;
 const SoftwareTermsPage = () => <TermsPage kind="software" />;
-
-function AdminWorkspace() {
-  const [activePath, setActivePath] = useState(() => window.location.pathname.replace(/\/+$/, "") || "/");
-
-  useEffect(() => {
-    const onRouteChange = () => setActivePath(window.location.pathname.replace(/\/+$/, "") || "/");
-    window.addEventListener("admin-route-change", onRouteChange);
-    window.addEventListener("popstate", onRouteChange);
-    return () => {
-      window.removeEventListener("admin-route-change", onRouteChange);
-      window.removeEventListener("popstate", onRouteChange);
-    };
-  }, []);
-
-  return (
-    <>
-      <Suspense fallback={null}>
-        <PortalAccessAdminPage hidden={activePath !== "/admin/portal-access"} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <CustomerLifecycleAdminPage hidden={activePath !== "/admin/customers"} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <DraftLocksAdminPage hidden={activePath !== "/admin/draft-locks"} />
-      </Suspense>
-    </>
-  );
-}
 
 export default function App() {
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
