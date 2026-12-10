@@ -366,8 +366,8 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                     setConfirmDeletion(false);
                     setDeletionName("");
                   }}
-                    className={`rounded-lg px-3 py-3 text-left ${selectedOrgId === org.id ? "bg-slate-100 text-foreground" : "hover:bg-slate-50"}`}>
-                    <span className="block truncate text-sm font-semibold">{org.name}</span>
+                    className={`min-w-0 w-full rounded-lg px-3 py-3 text-left ${selectedOrgId === org.id ? "bg-slate-100 text-foreground" : "hover:bg-slate-50"}`}>
+                    <span className="block whitespace-normal break-words text-sm font-semibold">{org.name}</span>
                     <span className="mt-1 block text-xs text-foreground/60">{org.deletion ? "Deleting organization" : STATUS_LABELS[org.lifecycle?.status || "untracked"]}</span>
                   </button>
                 ))}
