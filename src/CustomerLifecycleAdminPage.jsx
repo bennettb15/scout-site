@@ -269,6 +269,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
   const desktopListRef = useRef(null);
   const selectedOptionRef = useRef(null);
   const mobilePickerRef = useRef(null);
+  const tableScrollRef = useRef(null);
   const [draft, setDraft] = useState({ ...EMPTY_DRAFT });
   const [contactDraft, setContactDraft] = useState({ ...EMPTY_CONTACT });
   const [loading, setLoading] = useState(false);
@@ -378,6 +379,35 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     if (selectedRect.top < listRect.top) list.scrollTop -= listRect.top - selectedRect.top;
     else if (selectedRect.bottom > listRect.bottom) list.scrollTop += selectedRect.bottom - listRect.bottom;
   }, [selectedOrgId, filteredOrganizations]);
+
+  useEffect(() => {
+    if (customerView !== "table" || accessState !== "authorized") return undefined;
+    const container = tableScrollRef.current;
+    if (!container) return undefined;
+    let axis = null;
+    let lastWheelTime = 0;
+    const lockWheelAxis = (event) => {
+      const now = performance.now();
+      if (now - lastWheelTime > 180) axis = null;
+      lastWheelTime = now;
+      if (!axis) {
+        axis = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) ? "x" : "y";
+      }
+      event.preventDefault();
+      const rawDelta = axis === "x" ? (event.deltaX || (event.shiftKey ? event.deltaY : 0)) : event.deltaY;
+      const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? container.clientHeight : 1;
+      const delta = rawDelta * factor;
+      if (axis === "x") {
+        container.scrollLeft += delta;
+      } else {
+        const before = container.scrollTop;
+        container.scrollTop += delta;
+        if (container.scrollTop === before) window.scrollBy(0, delta);
+      }
+    };
+    container.addEventListener("wheel", lockWheelAxis, { passive: false });
+    return () => container.removeEventListener("wheel", lockWheelAxis);
+  }, [customerView, accessState]);
 
   useEffect(() => {
     if (!mobilePickerOpen) return undefined;
@@ -661,7 +691,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                 <span className="text-xs text-foreground/55">{filteredOrganizations.length}/{organizations.length}</span>
               </div>
             </div>
-            <div className="max-h-[72vh] overflow-auto overscroll-contain">
+            <div ref={tableScrollRef} className="max-h-[72vh] overflow-auto overscroll-contain">
               <table className="min-w-[1380px] w-full border-collapse text-left">
                 <thead className="sticky top-0 z-20 bg-slate-50 text-xs font-semibold text-foreground/65">
                   <tr>
