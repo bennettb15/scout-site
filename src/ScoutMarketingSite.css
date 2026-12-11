@@ -200,9 +200,12 @@
 .sc-software h2 { color: #fff; font-size: clamp(44px, 4.6vw, 66px); line-height: 1.07; letter-spacing: -.055em; }
 .sc-software h2 em { color: #9bc8f8; font-style: normal; }
 .sc-software-lead { max-width: 510px; margin: 28px 0 0; color: #d6e0ee; font-size: 18px; line-height: 1.65; }
-.sc-product-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 29px; margin-top: 34px; }
-.sc-product-actions > a { display: inline-block; padding: 5px; border-radius: 12px; background: #fff; }
-.sc-product-actions .sc-app-store-badge { width: 170px; }
+.sc-product-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-top: 34px; }
+.sc-store-badges { display: flex; flex-wrap: wrap; align-items: center; }
+.sc-store-badges a { display: inline-block; }
+.sc-product-actions .sc-app-store-badge { width: 153px; }
+.sc-google-play-badge { display: block; width: 198px; height: auto; }
+.sc-product-actions > .sc-text-link { margin-block: 10px; }
 .sc-product-invite { margin: 17px 0 0; color: #aebdd1; font-size: 12px; }
 .sc-product-visual { position: relative; height: 690px; }
 .sc-product-glow { position: absolute; inset: 100px 0 65px 40px; border-radius: 50%; background: #6faef636; filter: blur(70px); }
@@ -329,6 +332,8 @@
 .sc-service-photo-wrap { height: 495px; }
 .sc-service-intro { max-width: 650px; }
 @media (max-width: 700px) {
+  .sc-product-actions .sc-app-store-badge { width: 140px; }
+  .sc-google-play-badge { width: 182px; }
   .sc-hero { min-height: 570px; }
   .sc-bridge { padding-block: 58px 54px; }
   .sc-bridge-grid { grid-template-columns: 1fr; gap: 24px; }

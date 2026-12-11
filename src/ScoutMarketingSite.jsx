@@ -3,6 +3,7 @@ import { ArrowRight, ChevronDown, Download, Mail, Menu, Phone, X } from "lucide-
 import "./ScoutMarketingSite.css";
 
 const APP_STORE_URL = "https://apps.apple.com/us/app/scout-capture-by-scout/id6761496506";
+const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.scoutsystems.scoutcapture";
 const SOFTWARE_INTEREST = "Scout Capture software";
 const OHIO_INTEREST = "Ohio documentation service";
 const PHONE = "(614) 321-9845";
@@ -172,7 +173,10 @@ export default function ScoutMarketingSite() {
                 <h2 id="sc-software-title">One walk-through.<br /><em>A clearer way forward.</em></h2>
                 <p className="sc-software-lead">Choose a Full Documentation session, a focused Punchlist Visit, or both for the same property. Photos stay organized, and flagged issues keep their notes for the team that follows.</p>
                 <div className="sc-product-actions">
-                  <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" aria-label="Download Scout Capture on the App Store"><img className="sc-app-store-badge" src="/download-on-the-app-store.svg" alt="Download on the App Store" /></a>
+                  <div className="sc-store-badges">
+                    <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" aria-label="Download Scout Capture on the App Store"><img className="sc-app-store-badge" src="/download-on-the-app-store.svg" alt="Download on the App Store" /></a>
+                    <a href={GOOGLE_PLAY_URL} target="_blank" rel="noopener noreferrer" aria-label="Get Scout Capture on Google Play"><img className="sc-google-play-badge" src="/get-it-on-google-play.png" alt="Get it on Google Play" /></a>
+                  </div>
                   <button className="sc-text-link sc-text-link-light" type="button" onClick={() => openContactFor(SOFTWARE_INTEREST)}>Ask about access <ArrowRight size={17} aria-hidden="true" /></button>
                 </div>
                 <p className="sc-product-invite">An invitation from your organization is required to sign in.</p>
