@@ -14,6 +14,12 @@ const EMPTY_DRAFT = {
   internalNotes: "",
 };
 
+const EMPTY_CONTACT = { name: "", phone: "" };
+
+function contactFor(contact) {
+  return contact ? { name: contact.name || "", phone: contact.phone || "" } : { ...EMPTY_CONTACT };
+}
+
 function localInput(iso) {
   if (!iso) return "";
   const date = new Date(iso);
@@ -88,10 +94,13 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
   const [organizations, setOrganizations] = useState([]);
   const [selectedOrgId, setSelectedOrgId] = useState("");
   const [draft, setDraft] = useState({ ...EMPTY_DRAFT });
+  const [contactDraft, setContactDraft] = useState({ ...EMPTY_CONTACT });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingContact, setSavingContact] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [contactNotice, setContactNotice] = useState("");
   const [confirmImmediateExpiration, setConfirmImmediateExpiration] = useState(false);
   const [confirmDeletion, setConfirmDeletion] = useState(false);
   const [deletionName, setDeletionName] = useState("");
@@ -151,6 +160,8 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
         writePortalContext(activeSession, { orgId: nextId, propertyId: "all" });
       }
       setDraft(draftFor(rows.find((row) => row.id === nextId)?.lifecycle));
+      setContactDraft(contactFor(rows.find((row) => row.id === nextId)?.contact));
+      setContactNotice("");
       setConfirmImmediateExpiration(false);
       setAccessState("authorized");
     } catch (loadError) {
@@ -166,6 +177,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
       setAccessState("signed-out");
       setOrganizations([]);
       setSelectedOrgId("");
+      setContactDraft({ ...EMPTY_CONTACT });
       return;
     }
     setAccessState("checking");
@@ -267,6 +279,41 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     }
   }
 
+  async function handleSaveContact(event) {
+    event.preventDefault();
+    if (!session?.access_token || !selectedOrgId) return;
+    const orgId = selectedOrgId;
+    setSavingContact(true);
+    setError("");
+    setContactNotice("");
+    try {
+      const response = await fetch("/api/admin/customer-lifecycle", {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "contact",
+          orgId,
+          contactName: contactDraft.name,
+          contactPhone: contactDraft.phone,
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Unable to save contact details.");
+      setOrganizations((current) => current.map((org) =>
+        org.id === orgId ? { ...org, contact: body.contact } : org
+      ));
+      setContactDraft(contactFor(body.contact));
+      setContactNotice("Contact details saved.");
+    } catch (saveError) {
+      setError(saveError.message || "Unable to save contact details.");
+    } finally {
+      setSavingContact(false);
+    }
+  }
+
   async function handleDelete(org = selectedOrg) {
     if (!session?.access_token || !org || deleting) return;
     setDeleting(true);
@@ -356,18 +403,20 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
               {!organizations.length && <p className="px-2 text-sm text-foreground/60">No organizations yet.</p>}
               <div className="grid gap-1">
                 {organizations.map((org) => (
-                  <button key={org.id} type="button" onClick={() => {
+                  <button key={org.id} type="button" disabled={savingContact} onClick={() => {
                     setSelectedOrgId(org.id);
                     writePortalContext(session, { orgId: org.id, propertyId: "all" });
                     setDraft(draftFor(org.lifecycle));
+                    setContactDraft(contactFor(org.contact));
+                    setContactNotice("");
                     setConfirmImmediateExpiration(false);
                     setNotice("");
                     setError("");
                     setConfirmDeletion(false);
                     setDeletionName("");
                   }}
-                    className={`rounded-lg px-3 py-3 text-left ${selectedOrgId === org.id ? "bg-slate-100 text-foreground" : "hover:bg-slate-50"}`}>
-                    <span className="block truncate text-sm font-semibold">{org.name}</span>
+                    className={`min-w-0 w-full rounded-lg px-3 py-3 text-left ${selectedOrgId === org.id ? "bg-slate-100 text-foreground" : "hover:bg-slate-50"}`}>
+                    <span className="block whitespace-normal break-words text-sm font-semibold">{org.name}</span>
                     <span className="mt-1 block text-xs text-foreground/60">{org.deletion ? "Deleting organization" : STATUS_LABELS[org.lifecycle?.status || "untracked"]}</span>
                   </button>
                 ))}
@@ -390,10 +439,10 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
               </div>
             )}
             {selectedOrg && !selectedOrg.deletion && (
-              <form onSubmit={handleSave} className="min-w-0 rounded-lg border border-border bg-background p-4 shadow-sm sm:p-6">
+              <div className="min-w-0 rounded-lg border border-border bg-background p-4 shadow-sm sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
-                  <div>
-                    <h2 className="text-xl font-semibold">{selectedOrg.name}</h2>
+                  <div className="min-w-0">
+                    <h2 className="break-words text-xl font-semibold">{selectedOrg.name}</h2>
                     <p className="mt-1 text-sm text-foreground/60">{STATUS_LABELS[selectedOrg.lifecycle?.status || "untracked"]}</p>
                   </div>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-foreground/70">
@@ -401,7 +450,30 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                   </span>
                 </div>
 
-                <section className="mt-5">
+                <form onSubmit={handleSaveContact} className="mt-5">
+                  <h3 className="text-base font-semibold">Organization contact</h3>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Contact name
+                      <input type="text" value={contactDraft.name} maxLength={120} autoComplete="off"
+                        onChange={(event) => setContactDraft((current) => ({ ...current, name: event.target.value }))}
+                        className="h-11 min-w-0 w-full rounded-lg border border-border bg-background px-3 text-base font-normal" />
+                    </label>
+                    <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Phone number
+                      <input type="tel" value={contactDraft.phone} maxLength={40} autoComplete="off"
+                        onChange={(event) => setContactDraft((current) => ({ ...current, phone: event.target.value }))}
+                        className="h-11 min-w-0 w-full rounded-lg border border-border bg-background px-3 text-base font-normal" />
+                    </label>
+                  </div>
+                  {contactNotice && <p role="status" className="mt-3 text-sm font-medium text-emerald-800">{contactNotice}</p>}
+                  <button type="submit" disabled={savingContact}
+                    className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-slate-50 px-5 text-sm font-semibold text-foreground disabled:opacity-50 sm:w-auto">
+                    <Check className="h-4 w-4" /> {savingContact ? "Saving..." : "Save contact"}
+                  </button>
+                </form>
+
+                <form onSubmit={handleSave} className="mt-7 border-t border-border pt-5">
+
+                <section>
                   <div className="flex items-center gap-2 text-base font-semibold"><Clock className="h-4 w-4" /> Pilot</div>
                   <p className="mt-1 text-sm text-foreground/60">The expiration defaults to 30 days after signing. Change it here to record a written extension.</p>
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -455,6 +527,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                   className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-5 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto">
                   <Check className="h-4 w-4" /> {saving ? "Saving..." : "Save customer dates"}
                 </button>
+                </form>
                 <section className="mt-8 border-t border-border pt-6">
                   <h3 className="text-base font-semibold text-red-800">Remove organization</h3>
                   <p className="mt-1 text-sm text-foreground/65">Permanently delete this organization, its properties, reports, photos, and other organization data. Members lose access immediately. Shared user logins remain available for other organizations.</p>
@@ -479,7 +552,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                     </div>
                   )}
                 </section>
-              </form>
+              </div>
             )}
           </div>
         )}
