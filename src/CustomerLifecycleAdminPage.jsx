@@ -6,6 +6,7 @@ import AccountMenu from "./components/AccountMenu";
 import PortalNavigation from "./components/PortalNavigation";
 import AdminSectionNavigation from "./components/AdminSectionNavigation";
 import { capitalizeContactName, formatUsPhoneNumber } from "../api-lib/customerContactFormatting.js";
+import { clearCustomerEditDraft, readCustomerEditDraft, writeCustomerEditDraft } from "./lib/customerEditDrafts.js";
 
 const EMPTY_DRAFT = {
   pilotSignedAt: "",
@@ -55,6 +56,27 @@ function draftFor(lifecycle) {
   };
 }
 
+const DATE_FIELDS = ["pilotSignedAt", "pilotExpiresAt", "ongoingStartedAt", "ongoingExpiresAt"];
+
+function dateValues(dates) {
+  return Object.fromEntries(DATE_FIELDS.map((field) => [field, dates[field] || ""]));
+}
+
+function editableDatesFor(userId, org) {
+  const baseline = draftFor(org?.lifecycle);
+  if (!org) return baseline;
+  return {
+    ...baseline,
+    ...readCustomerEditDraft(userId, org.id, "dates", dateValues(baseline)),
+    ...readCustomerEditDraft(userId, org.id, "notes", { internalNotes: baseline.internalNotes }),
+  };
+}
+
+function editableContactFor(userId, org) {
+  const baseline = contactFor(org?.contact);
+  return org ? readCustomerEditDraft(userId, org.id, "contact", baseline) : baseline;
+}
+
 function dateLabel(iso) {
   if (!iso) return "Not set";
   const date = new Date(iso);
@@ -94,21 +116,39 @@ function DateField({ label, value, onChange, onClear, detail }) {
 }
 
 function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
-  const [contact, setContact] = useState(() => contactFor(org.contact));
-  const [dates, setDates] = useState(() => draftFor(org.lifecycle));
+  const userId = session?.user?.id;
+  const [contact, setContact] = useState(() => editableContactFor(userId, org));
+  const [dates, setDates] = useState(() => editableDatesFor(userId, org));
   const [saving, setSaving] = useState(false);
   const [confirmEnding, setConfirmEnding] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const contactContext = useRef({ userId, orgId: org.id, baseline: org.contact });
+  const datesContext = useRef({ userId, orgId: org.id, baseline: org.lifecycle });
 
-  useEffect(() => { setContact(contactFor(org.contact)); }, [org.contact]);
-  useEffect(() => { setDates(draftFor(org.lifecycle)); }, [org.lifecycle]);
+  useEffect(() => { setContact(editableContactFor(userId, org)); }, [userId, org.id, org.contact]);
+  useEffect(() => { setDates(editableDatesFor(userId, org)); }, [userId, org.id, org.lifecycle]);
+  useEffect(() => {
+    const context = contactContext.current;
+    if (context.userId !== userId || context.orgId !== org.id || context.baseline !== org.contact) {
+      contactContext.current = { userId, orgId: org.id, baseline: org.contact };
+      return;
+    }
+    writeCustomerEditDraft(userId, org.id, "contact", contact, contactFor(org.contact));
+  }, [userId, org.id, org.contact, contact]);
+  useEffect(() => {
+    const context = datesContext.current;
+    if (context.userId !== userId || context.orgId !== org.id || context.baseline !== org.lifecycle) {
+      datesContext.current = { userId, orgId: org.id, baseline: org.lifecycle };
+      return;
+    }
+    writeCustomerEditDraft(userId, org.id, "dates", dateValues(dates), dateValues(draftFor(org.lifecycle)));
+  }, [userId, org.id, org.lifecycle, dates]);
 
   const originalContact = contactFor(org.contact);
   const originalDates = draftFor(org.lifecycle);
   const contactChanged = contact.name !== originalContact.name || contact.phone !== originalContact.phone;
-  const datesChanged = ["pilotSignedAt", "pilotExpiresAt", "ongoingStartedAt", "ongoingExpiresAt"]
-    .some((field) => dates[field] !== originalDates[field]);
+  const datesChanged = DATE_FIELDS.some((field) => dates[field] !== originalDates[field]);
   const status = org.deletion ? "Deleting" : STATUS_LABELS[org.lifecycle?.status || "untracked"];
 
   function updateContact(field, value) {
@@ -160,6 +200,8 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
         });
         const body = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(body.error || "Unable to save contact details.");
+        clearCustomerEditDraft(userId, org.id, "contact");
+        setContact(contactFor(body.contact));
         onUpdated(org.id, { contact: body.contact });
       }
       if (datesChanged) {
@@ -180,6 +222,8 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
           if (response.status === 409 && /confirm/i.test(body.error || "")) setConfirmEnding(true);
           throw new Error(body.error || "Unable to save customer dates.");
         }
+        clearCustomerEditDraft(userId, org.id, "dates");
+        setDates((current) => ({ ...current, ...dateValues(draftFor(body.lifecycle)) }));
         onUpdated(org.id, { lifecycle: body.lifecycle });
       }
       setConfirmEnding(false);
@@ -198,7 +242,8 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
         <th scope="row" className="sticky left-0 z-10 min-w-48 max-w-56 bg-background px-3 py-2 text-left text-sm font-semibold">
           <button type="button" aria-label={`Open details for ${org.name}`}
             onClick={() => {
-              if ((contactChanged || datesChanged) && !window.confirm("Discard unsaved changes in this row?")) return;
+              writeCustomerEditDraft(userId, org.id, "contact", contact, originalContact);
+              writeCustomerEditDraft(userId, org.id, "dates", dateValues(dates), dateValues(originalDates));
               onOpenDetails(org);
             }}
             className="whitespace-normal break-words text-left hover:underline focus-visible:underline">{org.name}</button>
@@ -243,7 +288,9 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
               className="h-9 min-w-16 whitespace-nowrap rounded-md bg-[var(--brand)] px-2 text-xs font-semibold text-white disabled:opacity-40">
               {saving ? "Saving..." : confirmEnding ? "Confirm end access" : "Save"}
             </button>
-            {saved && <span role="status" className="text-xs text-emerald-700">Saved</span>}
+            {(contactChanged || datesChanged) && !saving
+              ? <span className="text-xs text-amber-800">Draft</span>
+              : saved && <span role="status" className="text-xs text-emerald-700">Saved</span>}
           </div>
         </td>
       </tr>
@@ -336,8 +383,9 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
       if (nextId && nextId !== savedContext.orgId) {
         writePortalContext(activeSession, { orgId: nextId, propertyId: "all" });
       }
-      setDraft(draftFor(rows.find((row) => row.id === nextId)?.lifecycle));
-      setContactDraft(contactFor(rows.find((row) => row.id === nextId)?.contact));
+      const selectedRow = rows.find((row) => row.id === nextId);
+      setDraft(editableDatesFor(activeSession.user?.id, selectedRow));
+      setContactDraft(editableContactFor(activeSession.user?.id, selectedRow));
       setContactNotice("");
       setConfirmImmediateExpiration(false);
       setAccessState("authorized");
@@ -369,6 +417,32 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     const query = organizationSearch.trim().toLocaleLowerCase();
     return query ? organizations.filter((org) => org.name.toLocaleLowerCase().includes(query)) : organizations;
   }, [organizations, organizationSearch]);
+  const detailContext = useRef(null);
+
+  const detailHasUnsavedEdits = Boolean(selectedOrg && (
+    contactDraft.name !== contactFor(selectedOrg.contact).name ||
+    contactDraft.phone !== contactFor(selectedOrg.contact).phone ||
+    DATE_FIELDS.some((field) => draft[field] !== draftFor(selectedOrg.lifecycle)[field]) ||
+    draft.internalNotes !== (selectedOrg.lifecycle?.internalNotes || "")
+  ));
+
+  useEffect(() => {
+    if (customerView !== "details" || !selectedOrg || !session?.user?.id) return;
+    const userId = session.user.id;
+    const context = detailContext.current;
+    if (context && (context.userId !== userId || context.orgId !== selectedOrg.id ||
+      context.contact !== selectedOrg.contact || context.lifecycle !== selectedOrg.lifecycle)) {
+      detailContext.current = { userId, orgId: selectedOrg.id,
+        contact: selectedOrg.contact, lifecycle: selectedOrg.lifecycle };
+      return;
+    }
+    detailContext.current = { userId, orgId: selectedOrg.id,
+      contact: selectedOrg.contact, lifecycle: selectedOrg.lifecycle };
+    writeCustomerEditDraft(userId, selectedOrg.id, "contact", contactDraft, contactFor(selectedOrg.contact));
+    writeCustomerEditDraft(userId, selectedOrg.id, "dates", dateValues(draft), dateValues(draftFor(selectedOrg.lifecycle)));
+    writeCustomerEditDraft(userId, selectedOrg.id, "notes",
+      { internalNotes: draft.internalNotes }, { internalNotes: selectedOrg.lifecycle?.internalNotes || "" });
+  }, [customerView, selectedOrg, session?.user?.id, contactDraft, draft]);
 
   useEffect(() => {
     const list = desktopListRef.current;
@@ -499,9 +573,12 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "Unable to save dates.");
       const previouslyEnded = Boolean(selectedOrg.lifecycle?.accessEndedAt);
+      clearCustomerEditDraft(session.user?.id, selectedOrgId, "dates");
+      clearCustomerEditDraft(session.user?.id, selectedOrgId, "notes");
       setOrganizations((current) => current.map((org) =>
         org.id === selectedOrgId ? { ...org, lifecycle: body.lifecycle } : org
       ));
+      setDraft(draftFor(body.lifecycle));
       setNotice(previouslyEnded && body.lifecycle.status !== "access-ended"
         ? "Dates saved. Prior customer access remains revoked; invite the customer again through Portal Access."
         : body.lifecycle.status === "access-ended"
@@ -538,6 +615,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "Unable to save contact details.");
+      clearCustomerEditDraft(session.user?.id, orgId, "contact");
       setOrganizations((current) => current.map((org) =>
         org.id === orgId ? { ...org, contact: body.contact } : org
       ));
@@ -579,11 +657,21 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     }
   }
 
+  function persistSelectedDetails() {
+    if (customerView !== "details" || !selectedOrg) return;
+    const userId = session?.user?.id;
+    writeCustomerEditDraft(userId, selectedOrg.id, "contact", contactDraft, contactFor(selectedOrg.contact));
+    writeCustomerEditDraft(userId, selectedOrg.id, "dates", dateValues(draft), dateValues(draftFor(selectedOrg.lifecycle)));
+    writeCustomerEditDraft(userId, selectedOrg.id, "notes",
+      { internalNotes: draft.internalNotes }, { internalNotes: selectedOrg.lifecycle?.internalNotes || "" });
+  }
+
   function selectOrganization(org, fromMobile = false) {
+    persistSelectedDetails();
     setSelectedOrgId(org.id);
     writePortalContext(session, { orgId: org.id, propertyId: "all" });
-    setDraft(draftFor(org.lifecycle));
-    setContactDraft(contactFor(org.contact));
+    setDraft(editableDatesFor(session?.user?.id, org));
+    setContactDraft(editableContactFor(session?.user?.id, org));
     setContactNotice("");
     setConfirmImmediateExpiration(false);
     setNotice("");
@@ -634,7 +722,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
             </p>
           </div>
           {accessState === "authorized" && (
-            <button type="button" onClick={() => loadCustomers(session, selectedOrgId)} disabled={loading}
+            <button type="button" onClick={() => { persistSelectedDetails(); loadCustomers(session, selectedOrgId); }} disabled={loading}
               className="inline-flex h-11 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold disabled:opacity-50">
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
             </button>
@@ -669,7 +757,11 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
               ["details", "Details"],
             ].map(([view, label]) => (
               <button key={view} type="button" aria-pressed={customerView === view}
-                onClick={() => setCustomerView(view)}
+                onClick={() => {
+                  if (view === "table") persistSelectedDetails();
+                  if (view === "details" && selectedOrg) selectOrganization(selectedOrg);
+                  setCustomerView(view);
+                }}
                 className={`rounded-md px-4 py-2 text-sm font-semibold ${customerView === view ? "bg-[var(--brand)] text-white" : "text-foreground/70 hover:bg-slate-50"}`}>
                 {label}
               </button>
@@ -682,7 +774,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3">
               <div>
                 <h2 className="text-base font-semibold">Organizations</h2>
-                <p className="text-xs text-foreground/60">Edit a row, then save it. Select an organization name for notes or deletion.</p>
+                <p className="text-xs text-foreground/60">Unsaved rows stay in this tab. Select an organization name for notes or deletion.</p>
               </div>
               <div className="flex items-center gap-2">
                 <input type="search" value={organizationSearch} aria-label="Search customer table"
@@ -786,6 +878,9 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                     <ShieldCheck className="h-3.5 w-3.5" /> Private
                   </span>
                 </div>
+                {detailHasUnsavedEdits && <p role="status" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  Unsaved edits are kept in this browser tab. Use the Save buttons to apply them to the customer.
+                </p>}
 
                 <form onSubmit={handleSaveContact} className="mt-5">
                   <h3 className="text-base font-semibold">Organization contact</h3>
