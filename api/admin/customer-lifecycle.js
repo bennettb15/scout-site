@@ -5,6 +5,7 @@ import {
   pilotEndFromSignature,
 } from "../../api-lib/customerLifecycle.js";
 import { adminEmailSet } from "../../api-lib/portalAdminAccess.js";
+import { capitalizeContactName, formatUsPhoneNumber } from "../../api-lib/customerContactFormatting.js";
 import { readJsonBody, validateUuid } from "../_portalAdminShared.js";
 import {
   authenticateRequest,
@@ -39,8 +40,8 @@ function publicLifecycle(row) {
 
 function publicContact(row) {
   return {
-    name: row.contact_name || "",
-    phone: row.contact_phone || "",
+    name: capitalizeContactName(row.contact_name || ""),
+    phone: formatUsPhoneNumber(row.contact_phone || ""),
     updatedAt: row.updated_at,
   };
 }
@@ -96,8 +97,11 @@ export async function saveContact(service, user, body) {
   if (orgError) throw orgError;
   if (!org) throw Object.assign(new Error("Organization not found."), { status: 404 });
 
-  const contactName = contactText(body.contactName, "Contact name", 120);
-  const contactPhone = contactText(body.contactPhone, "Phone number", 40);
+  const contactName = capitalizeContactName(contactText(body.contactName, "Contact name", 120));
+  const contactPhone = formatUsPhoneNumber(contactText(body.contactPhone, "Phone number", 40));
+  if (contactPhone && !/^\(\d{3}\) \d{3}-\d{4}$/.test(contactPhone)) {
+    throw Object.assign(new Error("Phone number must have 10 digits."), { status: 400 });
+  }
   const { data, error } = await service.from("organization_contact_details").upsert({
     org_id: orgId,
     contact_name: contactName,

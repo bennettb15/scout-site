@@ -5,6 +5,7 @@ import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import AccountMenu from "./components/AccountMenu";
 import PortalNavigation from "./components/PortalNavigation";
 import AdminSectionNavigation from "./components/AdminSectionNavigation";
+import { capitalizeContactName, formatUsPhoneNumber } from "../api-lib/customerContactFormatting.js";
 
 const EMPTY_DRAFT = {
   pilotSignedAt: "",
@@ -17,7 +18,10 @@ const EMPTY_DRAFT = {
 const EMPTY_CONTACT = { name: "", phone: "" };
 
 function contactFor(contact) {
-  return contact ? { name: contact.name || "", phone: contact.phone || "" } : { ...EMPTY_CONTACT };
+  return contact ? {
+    name: capitalizeContactName(contact.name || ""),
+    phone: formatUsPhoneNumber(contact.phone || ""),
+  } : { ...EMPTY_CONTACT };
 }
 
 function localInput(iso) {
@@ -200,12 +204,16 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
             className="whitespace-normal break-words text-left hover:underline focus-visible:underline">{org.name}</button>
         </th>
         <td className="min-w-28 px-2 py-2 text-xs text-foreground/65">{status}</td>
-        <td className="min-w-36 px-2 py-2"><input aria-label={`${org.name} contact name`} value={contact.name}
-          onChange={(event) => updateContact("name", event.target.value)} disabled={saving || Boolean(org.deletion)}
-          className={inputClass} /></td>
-        <td className="min-w-32 px-2 py-2"><input aria-label={`${org.name} phone number`} type="tel" value={contact.phone}
-          onChange={(event) => updateContact("phone", event.target.value)} disabled={saving || Boolean(org.deletion)}
-          className={inputClass} /></td>
+        <td className="min-w-64 px-2 py-2"><input aria-label={`${org.name} contact name`} value={contact.name}
+          maxLength={120} autoCapitalize="words"
+          onChange={(event) => updateContact("name", event.target.value)}
+          onBlur={() => setContact((current) => ({ ...current, name: capitalizeContactName(current.name) }))}
+          disabled={saving || Boolean(org.deletion)} className={inputClass} /></td>
+        <td className="min-w-44 px-2 py-2"><input aria-label={`${org.name} phone number`} type="tel"
+          inputMode="tel" value={contact.phone} maxLength={40} placeholder="(555) 555-5555"
+          onChange={(event) => updateContact("phone", event.target.value)}
+          onBlur={() => setContact((current) => ({ ...current, phone: formatUsPhoneNumber(current.phone) }))}
+          disabled={saving || Boolean(org.deletion)} className={inputClass} /></td>
         {[
           ["pilotSignedAt", "pilot signed"],
           ["pilotExpiresAt", "pilot expires"],
@@ -261,6 +269,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
   const desktopListRef = useRef(null);
   const selectedOptionRef = useRef(null);
   const mobilePickerRef = useRef(null);
+  const tableScrollRef = useRef(null);
   const [draft, setDraft] = useState({ ...EMPTY_DRAFT });
   const [contactDraft, setContactDraft] = useState({ ...EMPTY_CONTACT });
   const [loading, setLoading] = useState(false);
@@ -370,6 +379,35 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     if (selectedRect.top < listRect.top) list.scrollTop -= listRect.top - selectedRect.top;
     else if (selectedRect.bottom > listRect.bottom) list.scrollTop += selectedRect.bottom - listRect.bottom;
   }, [selectedOrgId, filteredOrganizations]);
+
+  useEffect(() => {
+    if (customerView !== "table" || accessState !== "authorized") return undefined;
+    const container = tableScrollRef.current;
+    if (!container) return undefined;
+    let axis = null;
+    let lastWheelTime = 0;
+    const lockWheelAxis = (event) => {
+      const now = performance.now();
+      if (now - lastWheelTime > 180) axis = null;
+      lastWheelTime = now;
+      if (!axis) {
+        axis = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) ? "x" : "y";
+      }
+      event.preventDefault();
+      const rawDelta = axis === "x" ? (event.deltaX || (event.shiftKey ? event.deltaY : 0)) : event.deltaY;
+      const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? container.clientHeight : 1;
+      const delta = rawDelta * factor;
+      if (axis === "x") {
+        container.scrollLeft += delta;
+      } else {
+        const before = container.scrollTop;
+        container.scrollTop += delta;
+        if (container.scrollTop === before) window.scrollBy(0, delta);
+      }
+    };
+    container.addEventListener("wheel", lockWheelAxis, { passive: false });
+    return () => container.removeEventListener("wheel", lockWheelAxis);
+  }, [customerView, accessState]);
 
   useEffect(() => {
     if (!mobilePickerOpen) return undefined;
@@ -653,7 +691,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                 <span className="text-xs text-foreground/55">{filteredOrganizations.length}/{organizations.length}</span>
               </div>
             </div>
-            <div className="max-h-[72vh] overflow-auto overscroll-contain">
+            <div ref={tableScrollRef} className="max-h-[72vh] overflow-auto overscroll-contain">
               <table className="min-w-[1380px] w-full border-collapse text-left">
                 <thead className="sticky top-0 z-20 bg-slate-50 text-xs font-semibold text-foreground/65">
                   <tr>
@@ -753,13 +791,16 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                   <h3 className="text-base font-semibold">Organization contact</h3>
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Contact name
-                      <input type="text" value={contactDraft.name} maxLength={120} autoComplete="off"
+                      <input type="text" value={contactDraft.name} maxLength={120} autoComplete="off" autoCapitalize="words"
                         onChange={(event) => setContactDraft((current) => ({ ...current, name: event.target.value }))}
+                        onBlur={() => setContactDraft((current) => ({ ...current, name: capitalizeContactName(current.name) }))}
                         className="h-11 min-w-0 w-full rounded-lg border border-border bg-background px-3 text-base font-normal" />
                     </label>
                     <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Phone number
-                      <input type="tel" value={contactDraft.phone} maxLength={40} autoComplete="off"
+                      <input type="tel" inputMode="tel" value={contactDraft.phone} maxLength={40} autoComplete="off"
+                        placeholder="(555) 555-5555"
                         onChange={(event) => setContactDraft((current) => ({ ...current, phone: event.target.value }))}
+                        onBlur={() => setContactDraft((current) => ({ ...current, phone: formatUsPhoneNumber(current.phone) }))}
                         className="h-11 min-w-0 w-full rounded-lg border border-border bg-background px-3 text-base font-normal" />
                     </label>
                   </div>
