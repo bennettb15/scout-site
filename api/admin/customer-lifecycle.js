@@ -113,7 +113,7 @@ export async function saveContact(service, user, body) {
   return publicContact(data);
 }
 
-async function saveLifecycle(service, user, body) {
+export async function saveLifecycle(service, user, body) {
   const orgId = validateUuid(body.orgId);
   if (!orgId) throw Object.assign(new Error("A valid organization is required."), { status: 400 });
   const { data: org, error: orgError } = await service
@@ -121,7 +121,8 @@ async function saveLifecycle(service, user, body) {
   if (orgError) throw orgError;
   if (!org) throw Object.assign(new Error("Organization not found."), { status: 404 });
   const { data: existing, error: existingError } = await service.from("customer_lifecycle")
-    .select("access_ended_at").eq("org_id", orgId).maybeSingle();
+    .select("access_ended_at,pilot_expires_at,ongoing_started_at,updated_at")
+    .eq("org_id", orgId).maybeSingle();
   if (existingError) throw existingError;
 
   const pilotSignedAt = parseDate(body.pilotSignedAt, "Pilot signed date");
@@ -154,15 +155,39 @@ async function saveLifecycle(service, user, body) {
   if (effective && new Date(effective) <= new Date() && body.confirmImmediateExpiration !== true) {
     throw Object.assign(new Error("This date has passed. Confirm that saving should end customer access."), { status: 409 });
   }
-  const { error } = await service.from("customer_lifecycle").upsert({
-    org_id: orgId,
-    ...proposed,
-    internal_notes: internalNotes,
-    access_ended_at: existing?.access_ended_at || null,
-    updated_at: new Date().toISOString(),
-    updated_by: user.id,
-  }, { onConflict: "org_id" });
-  if (error) throw error;
+  const clearingExpiredPilot = !pilotSignedAt && existing?.access_ended_at &&
+    existing?.pilot_expires_at &&
+    new Date(existing.pilot_expires_at) <= new Date(existing.access_ended_at) &&
+    (!existing.ongoing_started_at || new Date(existing.ongoing_started_at) > new Date(existing.access_ended_at)) &&
+    (!effective || new Date(effective) > new Date());
+  let restoration = { restoredMemberships: 0, restoredInvites: 0 };
+  if (clearingExpiredPilot) {
+    const { data, error } = await service.rpc("clear_expired_customer_pilot", {
+      target_org_id: orgId,
+      expected_access_ended_at: existing.access_ended_at,
+      expected_updated_at: existing.updated_at,
+      actor_user_id: user.id,
+      next_ongoing_started_at: ongoingStartedAt,
+      next_ongoing_expires_at: ongoingExpiresAt,
+      next_internal_notes: internalNotes,
+      trusted_admin_emails: [...adminEmailSet()],
+    });
+    if (error?.message?.includes("Pilot expiration changed")) {
+      throw Object.assign(new Error("Pilot details changed. Refresh this customer and try again."), { status: 409 });
+    }
+    if (error) throw error;
+    restoration = { ...data, pilotClearedAfterExpiration: true };
+  } else {
+    const { error } = await service.from("customer_lifecycle").upsert({
+      org_id: orgId,
+      ...proposed,
+      internal_notes: internalNotes,
+      access_ended_at: existing?.access_ended_at || null,
+      updated_at: new Date().toISOString(),
+      updated_by: user.id,
+    }, { onConflict: "org_id" });
+    if (error) throw error;
+  }
 
   if (effective && new Date(effective) <= new Date()) {
     const { error: expireError } = await service.rpc("expire_due_customer_access", {
@@ -177,7 +202,7 @@ async function saveLifecycle(service, user, body) {
   const { data: saved, error: savedError } = await service.from("customer_lifecycle")
     .select("*").eq("org_id", orgId).single();
   if (savedError) throw savedError;
-  return publicLifecycle(saved);
+  return { lifecycle: publicLifecycle(saved), ...restoration };
 }
 
 export default async function handler(req, res) {
@@ -206,8 +231,7 @@ export default async function handler(req, res) {
     if (body.action) {
       return sendJson(res, 400, { error: "Unknown customer admin action." });
     }
-    const lifecycle = await saveLifecycle(service, auth.user, body);
-    return sendJson(res, 200, { lifecycle });
+    return sendJson(res, 200, await saveLifecycle(service, auth.user, body));
   } catch (error) {
     return sendJson(res, error.status || 500, {
       error: error.status ? error.message : "Unable to load or save customer details.",
