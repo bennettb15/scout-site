@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Clock, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Clock, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
 import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import AccountMenu from "./components/AccountMenu";
@@ -84,6 +84,133 @@ function DateField({ label, value, onChange, detail }) {
   );
 }
 
+function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
+  const [contact, setContact] = useState(() => contactFor(org.contact));
+  const [dates, setDates] = useState(() => draftFor(org.lifecycle));
+  const [saving, setSaving] = useState(false);
+  const [confirmEnding, setConfirmEnding] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => { setContact(contactFor(org.contact)); }, [org.contact]);
+  useEffect(() => { setDates(draftFor(org.lifecycle)); }, [org.lifecycle]);
+
+  const originalContact = contactFor(org.contact);
+  const originalDates = draftFor(org.lifecycle);
+  const contactChanged = contact.name !== originalContact.name || contact.phone !== originalContact.phone;
+  const datesChanged = ["pilotSignedAt", "pilotExpiresAt", "ongoingStartedAt", "ongoingExpiresAt"]
+    .some((field) => dates[field] !== originalDates[field]);
+  const status = org.deletion ? "Deleting" : STATUS_LABELS[org.lifecycle?.status || "untracked"];
+
+  function updateContact(field, value) {
+    setContact((current) => ({ ...current, [field]: value }));
+    setError("");
+    setSaved(false);
+  }
+
+  function updateDate(field, value) {
+    setDates((current) => ({ ...current, [field]: value }));
+    setConfirmEnding(false);
+    setError("");
+    setSaved(false);
+  }
+
+  async function saveRow() {
+    if (!session?.access_token || (!contactChanged && !datesChanged)) return;
+    setSaving(true);
+    setError("");
+    setSaved(false);
+    try {
+      const headers = {
+        Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": "application/json",
+      };
+      if (contactChanged) {
+        const response = await fetch("/api/admin/customer-lifecycle", {
+          method: "PATCH", headers,
+          body: JSON.stringify({
+            action: "contact", orgId: org.id,
+            contactName: contact.name, contactPhone: contact.phone,
+          }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || "Unable to save contact details.");
+        onUpdated(org.id, { contact: body.contact });
+      }
+      if (datesChanged) {
+        const response = await fetch("/api/admin/customer-lifecycle", {
+          method: "PATCH", headers,
+          body: JSON.stringify({
+            orgId: org.id,
+            pilotSignedAt: isoValue(dates.pilotSignedAt),
+            pilotExpiresAt: isoValue(dates.pilotExpiresAt),
+            ongoingStartedAt: isoValue(dates.ongoingStartedAt),
+            ongoingExpiresAt: isoValue(dates.ongoingExpiresAt),
+            internalNotes: org.lifecycle?.internalNotes || "",
+            confirmImmediateExpiration: confirmEnding,
+          }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          if (response.status === 409 && /confirm/i.test(body.error || "")) setConfirmEnding(true);
+          throw new Error(body.error || "Unable to save customer dates.");
+        }
+        onUpdated(org.id, { lifecycle: body.lifecycle });
+      }
+      setConfirmEnding(false);
+      setSaved(true);
+    } catch (saveError) {
+      setError(saveError.message || "Unable to save this row.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const inputClass = "h-9 w-full rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-[var(--brand)]";
+  return (
+    <>
+      <tr className="border-t border-border align-top">
+        <th scope="row" className="sticky left-0 z-10 min-w-48 max-w-56 bg-background px-3 py-2 text-left text-sm font-semibold">
+          <span className="whitespace-normal break-words">{org.name}</span>
+        </th>
+        <td className="min-w-28 px-2 py-2 text-xs text-foreground/65">{status}</td>
+        <td className="min-w-36 px-2 py-2"><input aria-label={`${org.name} contact name`} value={contact.name}
+          onChange={(event) => updateContact("name", event.target.value)} disabled={saving || Boolean(org.deletion)}
+          className={inputClass} /></td>
+        <td className="min-w-32 px-2 py-2"><input aria-label={`${org.name} phone number`} type="tel" value={contact.phone}
+          onChange={(event) => updateContact("phone", event.target.value)} disabled={saving || Boolean(org.deletion)}
+          className={inputClass} /></td>
+        {[
+          ["pilotSignedAt", "pilot signed"],
+          ["pilotExpiresAt", "pilot expires"],
+          ["ongoingStartedAt", "ongoing starts"],
+          ["ongoingExpiresAt", "ongoing ends"],
+        ].map(([field, label]) => (
+          <td key={field} className="min-w-44 px-2 py-2">
+            <input aria-label={`${org.name} ${label}`} type="datetime-local" value={dates[field]}
+              onChange={(event) => updateDate(field, event.target.value)}
+              disabled={saving || Boolean(org.deletion)} className={inputClass} />
+          </td>
+        ))}
+        <td className="min-w-28 px-2 py-2">
+          <div className="flex flex-col gap-1">
+            <button type="button" onClick={saveRow} disabled={saving || Boolean(org.deletion) || (!contactChanged && !datesChanged)}
+              className="h-9 rounded-md bg-[var(--brand)] px-2 text-xs font-semibold text-white disabled:opacity-40">
+              {saving ? "Saving..." : confirmEnding ? "Confirm end access" : "Save"}
+            </button>
+            <button type="button" onClick={() => onOpenDetails(org)}
+              className="h-8 rounded-md border border-border px-2 text-xs font-semibold">Details</button>
+            {saved && <span className="text-center text-xs text-emerald-700">Saved</span>}
+          </div>
+        </td>
+      </tr>
+      {error && <tr><td colSpan={9} role="alert" className="bg-red-50 px-3 py-2 text-sm text-red-800">
+        {org.name}: {error}
+      </td></tr>}
+    </>
+  );
+}
+
 export default function CustomerLifecycleAdminPage({ hidden = false }) {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -93,6 +220,12 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
   const [accessState, setAccessState] = useState("signed-out");
   const [organizations, setOrganizations] = useState([]);
   const [selectedOrgId, setSelectedOrgId] = useState("");
+  const [organizationSearch, setOrganizationSearch] = useState("");
+  const [customerView, setCustomerView] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches ? "table" : "details");
+  const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
+  const desktopListRef = useRef(null);
+  const selectedOptionRef = useRef(null);
+  const mobilePickerRef = useRef(null);
   const [draft, setDraft] = useState({ ...EMPTY_DRAFT });
   const [contactDraft, setContactDraft] = useState({ ...EMPTY_CONTACT });
   const [loading, setLoading] = useState(false);
@@ -188,6 +321,36 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     () => organizations.find((org) => org.id === selectedOrgId) || null,
     [organizations, selectedOrgId]
   );
+  const filteredOrganizations = useMemo(() => {
+    const query = organizationSearch.trim().toLocaleLowerCase();
+    return query ? organizations.filter((org) => org.name.toLocaleLowerCase().includes(query)) : organizations;
+  }, [organizations, organizationSearch]);
+
+  useEffect(() => {
+    const list = desktopListRef.current;
+    const selected = selectedOptionRef.current;
+    if (!list || !selected) return;
+    const listRect = list.getBoundingClientRect();
+    const selectedRect = selected.getBoundingClientRect();
+    if (selectedRect.top < listRect.top) list.scrollTop -= listRect.top - selectedRect.top;
+    else if (selectedRect.bottom > listRect.bottom) list.scrollTop += selectedRect.bottom - listRect.bottom;
+  }, [selectedOrgId, filteredOrganizations]);
+
+  useEffect(() => {
+    if (!mobilePickerOpen) return undefined;
+    const closeOutside = (event) => {
+      if (!mobilePickerRef.current?.contains(event.target)) setMobilePickerOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setMobilePickerOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mobilePickerOpen]);
 
   useEffect(() => {
     if (!session?.access_token || !organizations.some((org) => org.deletion)) return;
@@ -343,6 +506,36 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     }
   }
 
+  function selectOrganization(org, fromMobile = false) {
+    setSelectedOrgId(org.id);
+    writePortalContext(session, { orgId: org.id, propertyId: "all" });
+    setDraft(draftFor(org.lifecycle));
+    setContactDraft(contactFor(org.contact));
+    setContactNotice("");
+    setConfirmImmediateExpiration(false);
+    setNotice("");
+    setError("");
+    setConfirmDeletion(false);
+    setDeletionName("");
+    if (fromMobile) {
+      setMobilePickerOpen(false);
+      setOrganizationSearch("");
+    }
+  }
+
+  function organizationOption(org, fromMobile = false) {
+    const status = org.deletion ? "Deleting organization" : STATUS_LABELS[org.lifecycle?.status || "untracked"];
+    return (
+      <button key={org.id} ref={!fromMobile && selectedOrgId === org.id ? selectedOptionRef : undefined}
+        type="button" disabled={savingContact} aria-pressed={selectedOrgId === org.id}
+        onClick={() => selectOrganization(org, fromMobile)}
+        className={`flex min-h-10 min-w-0 w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left disabled:opacity-50 ${selectedOrgId === org.id ? "bg-slate-100 text-foreground" : "hover:bg-slate-50"}`}>
+        <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-semibold leading-5">{org.name}</span>
+        <span className="max-w-20 shrink-0 pt-0.5 text-right text-[11px] leading-4 text-foreground/60">{status}</span>
+      </button>
+    );
+  }
+
   return (
     <div hidden={hidden} style={{ "--brand": "#1C2742", display: hidden ? "none" : undefined }} className="min-h-screen bg-slate-50 text-foreground">
       <header className="border-b border-border bg-background">
@@ -397,29 +590,100 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
         {deletionNotice && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{deletionNotice}</p>}
 
         {accessState === "authorized" && (
+          <div className="mb-4 inline-flex rounded-lg border border-border bg-background p-1" aria-label="Customer view">
+            {[
+              ["table", "Table"],
+              ["details", "Details"],
+            ].map(([view, label]) => (
+              <button key={view} type="button" aria-pressed={customerView === view}
+                onClick={() => setCustomerView(view)}
+                className={`rounded-md px-4 py-2 text-sm font-semibold ${customerView === view ? "bg-[var(--brand)] text-white" : "text-foreground/70 hover:bg-slate-50"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {accessState === "authorized" && customerView === "table" && (
+          <section className="overflow-hidden rounded-lg border border-border bg-background shadow-sm" aria-label="Customer table">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3">
+              <div>
+                <h2 className="text-base font-semibold">Organizations</h2>
+                <p className="text-xs text-foreground/60">Edit a row, then save it. Open Details for notes or deletion.</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input type="search" value={organizationSearch} aria-label="Search customer table"
+                  onChange={(event) => setOrganizationSearch(event.target.value)} placeholder="Search organizations"
+                  className="h-10 w-52 max-w-[55vw] rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-[var(--brand)]" />
+                <span className="text-xs text-foreground/55">{filteredOrganizations.length}/{organizations.length}</span>
+              </div>
+            </div>
+            <div className="max-h-[72vh] overflow-auto overscroll-contain">
+              <table className="min-w-[1380px] w-full border-collapse text-left">
+                <thead className="sticky top-0 z-20 bg-slate-50 text-xs font-semibold text-foreground/65">
+                  <tr>
+                    {["Organization", "Status", "Contact name", "Phone", "Pilot signed", "Pilot expires", "Ongoing starts", "Ongoing ends", "Actions"]
+                      .map((label, index) => <th key={label} scope="col"
+                        className={`border-b border-border px-3 py-2 ${index === 0 ? "sticky left-0 z-30 bg-slate-50" : ""}`}>{label}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredOrganizations.map((org) => <CustomerTableRow key={org.id} org={org} session={session}
+                    onUpdated={(orgId, patch) => {
+                      setOrganizations((current) => current.map((row) => row.id === orgId ? { ...row, ...patch } : row));
+                      if (orgId === selectedOrgId) {
+                        if (patch.contact) setContactDraft(contactFor(patch.contact));
+                        if (patch.lifecycle) setDraft(draftFor(patch.lifecycle));
+                      }
+                    }}
+                    onOpenDetails={(row) => { selectOrganization(row); setCustomerView("details"); }} />)}
+                </tbody>
+              </table>
+              {!organizations.length && <p className="p-4 text-sm text-foreground/60">No organizations yet.</p>}
+              {organizations.length > 0 && !filteredOrganizations.length &&
+                <p className="p-4 text-sm text-foreground/60">No matching organizations.</p>}
+            </div>
+          </section>
+        )}
+
+        {accessState === "authorized" && customerView === "details" && (
           <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-            <aside className="rounded-lg border border-border bg-background p-3 shadow-sm">
-              <div className="px-2 pb-3 text-sm font-semibold text-foreground/65">Organizations</div>
-              {!organizations.length && <p className="px-2 text-sm text-foreground/60">No organizations yet.</p>}
-              <div className="grid gap-1">
-                {organizations.map((org) => (
-                  <button key={org.id} type="button" disabled={savingContact} onClick={() => {
-                    setSelectedOrgId(org.id);
-                    writePortalContext(session, { orgId: org.id, propertyId: "all" });
-                    setDraft(draftFor(org.lifecycle));
-                    setContactDraft(contactFor(org.contact));
-                    setContactNotice("");
-                    setConfirmImmediateExpiration(false);
-                    setNotice("");
-                    setError("");
-                    setConfirmDeletion(false);
-                    setDeletionName("");
-                  }}
-                    className={`min-w-0 w-full rounded-lg px-3 py-3 text-left ${selectedOrgId === org.id ? "bg-slate-100 text-foreground" : "hover:bg-slate-50"}`}>
-                    <span className="block whitespace-normal break-words text-sm font-semibold">{org.name}</span>
-                    <span className="mt-1 block text-xs text-foreground/60">{org.deletion ? "Deleting organization" : STATUS_LABELS[org.lifecycle?.status || "untracked"]}</span>
-                  </button>
-                ))}
+            <div ref={mobilePickerRef} className="relative lg:hidden">
+              <button type="button" aria-expanded={mobilePickerOpen} aria-controls="customer-organization-picker"
+                onClick={() => { setMobilePickerOpen((open) => !open); setOrganizationSearch(""); }}
+                className="flex min-h-14 w-full items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-2 text-left shadow-sm">
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold text-foreground/60">Organization</span>
+                  <span className="block whitespace-normal break-words text-sm font-semibold">{selectedOrg?.name || "Choose organization"}</span>
+                </span>
+                <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${mobilePickerOpen ? "rotate-180" : ""}`} />
+              </button>
+              {mobilePickerOpen && <div id="customer-organization-picker"
+                className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-30 overflow-hidden rounded-lg border border-border bg-background p-3 shadow-lg">
+                <label className="block text-xs font-semibold text-foreground/60" htmlFor="customer-org-mobile-search">Find organization</label>
+                <input id="customer-org-mobile-search" type="search" autoFocus value={organizationSearch}
+                  onChange={(event) => setOrganizationSearch(event.target.value)} placeholder="Search by name"
+                  className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-base outline-none focus:border-[var(--brand)]" />
+                <div className="mt-2 max-h-[min(55vh,22rem)] overflow-y-auto overscroll-contain" aria-label="Organizations">
+                  {filteredOrganizations.map((org) => organizationOption(org, true))}
+                  {!filteredOrganizations.length && <p className="px-2 py-3 text-sm text-foreground/60">No matching organizations.</p>}
+                </div>
+              </div>}
+            </div>
+
+            <aside className="hidden self-start rounded-lg border border-border bg-background p-3 shadow-sm lg:block">
+              <div className="flex items-baseline justify-between gap-2 px-2 pb-2">
+                <div className="text-sm font-semibold text-foreground/65">Organizations</div>
+                <span className="text-xs text-foreground/50">{filteredOrganizations.length}/{organizations.length}</span>
+              </div>
+              <input type="search" value={organizationSearch} aria-label="Search organizations"
+                onChange={(event) => setOrganizationSearch(event.target.value)} placeholder="Search by name"
+                className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-[var(--brand)]" />
+              <div ref={desktopListRef} className="mt-2 max-h-[min(68vh,42rem)] overflow-y-auto overscroll-contain pr-1" aria-label="Organizations">
+                {filteredOrganizations.map((org) => organizationOption(org))}
+                {!organizations.length && <p className="px-2 py-3 text-sm text-foreground/60">No organizations yet.</p>}
+                {organizations.length > 0 && !filteredOrganizations.length &&
+                  <p className="px-2 py-3 text-sm text-foreground/60">No matching organizations.</p>}
               </div>
             </aside>
 
