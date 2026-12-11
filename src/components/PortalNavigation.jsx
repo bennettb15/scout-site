@@ -13,7 +13,7 @@ const LINKS = [
 
 export default function PortalNavigation({ active, className = "" }) {
   const currentLabel = LINKS.find((link) => link.id === active)?.label ||
-    (active === "account" ? "Account" : active === "admin" ? "Admin" : "Menu");
+    (active === "account" ? "Account" : active === "admin" ? "Admin" : active === "tutorials" ? "Tutorials" : "Menu");
 
   return (
     <nav aria-label="Portal navigation" className={`relative flex items-center ${className}`}>

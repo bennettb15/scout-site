@@ -11,7 +11,13 @@
     "api/account-deletion.js": {
       "maxDuration": 300
     },
+    "api/tutorials.js": {
+      "includeFiles": "private/tutorials/**"
+    },
     "api/admin/organization-deletion.js": {
+      "maxDuration": 300
+    },
+    "api/admin/draft-locks.js": {
       "maxDuration": 300
     },
     "api/tenant-comparison.js": {
@@ -62,6 +68,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/help/scout-capture-tutorials",
+      "destination": "/index.html"
+    },
+    {
       "source": "/gallery",
       "destination": "/index.html"
     },
@@ -91,6 +101,10 @@
     },
     {
       "source": "/admin/customers",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin/draft-locks",
       "destination": "/index.html"
     }
   ],

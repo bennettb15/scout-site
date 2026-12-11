@@ -5,6 +5,8 @@ import { canNavigateAdminInPlace, navigateAdminPage } from "../src/lib/adminNavi
 test("Admin section links switch in place and keep normal modified-click behavior", () => {
   const click = { button: 0, defaultPrevented: false, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
   assert.equal(canNavigateAdminInPlace("/admin/portal-access", "/admin/customers", click), true);
+  assert.equal(canNavigateAdminInPlace("/admin/portal-access", "/admin/draft-locks", click), true);
+  assert.equal(canNavigateAdminInPlace("/admin/draft-locks", "/admin/customers", click), true);
   assert.equal(canNavigateAdminInPlace("/reports", "/admin/customers", click), false);
   assert.equal(canNavigateAdminInPlace("/admin/portal-access", "/admin/customers", { ...click, metaKey: true }), false);
   const originalWindow = globalThis.window;

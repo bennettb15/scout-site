@@ -1,11 +1,34 @@
-import { CircleUserRound, LogOut, ShieldCheck } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { CircleUserRound, Info, LogOut, ShieldCheck } from "lucide-react";
 import { navigateAdminPage } from "../lib/adminNavigation";
 
-export default function AccountMenu({ onSignOut, active = false, canOpenAdmin = false, adminActive = false }) {
-  const isCurrent = active || adminActive;
+export default function AccountMenu({ onSignOut, active = false, canOpenAdmin = false, adminActive = false, tutorialsActive = false }) {
+  const isCurrent = active || adminActive || tutorialsActive;
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    function closeOnOutsideClick(event) {
+      const menu = menuRef.current;
+      if (menu?.open && !menu.contains(event.target)) menu.open = false;
+    }
+
+    function closeOnEscape(event) {
+      if (event.key === "Escape" && menuRef.current?.open) {
+        menuRef.current.open = false;
+        menuRef.current.querySelector("summary")?.focus();
+      }
+    }
+
+    document.addEventListener("click", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("click", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, []);
 
   return (
-    <details className="group relative">
+    <details ref={menuRef} className="group relative">
       <summary
         aria-label={adminActive ? "Account and Admin, current page" : active ? "Account, current page" : "Account"}
         className={`flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full border shadow-sm [&::-webkit-details-marker]:hidden ${isCurrent ? "border-[#1c2742] bg-[#1c2742] text-white hover:bg-[#2b3b60]" : "border-border bg-background text-foreground/75 hover:text-foreground"}`}
@@ -24,6 +47,14 @@ export default function AccountMenu({ onSignOut, active = false, canOpenAdmin = 
             Admin
           </a>
         )}
+        <a
+          href="/help/scout-capture-tutorials"
+          aria-current={tutorialsActive ? "page" : undefined}
+          className={`flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium ${tutorialsActive ? "bg-[#1c2742] text-white hover:bg-[#2b3b60]" : "text-foreground hover:bg-muted"}`}
+        >
+          <Info className="h-4 w-4" aria-hidden="true" />
+          Tutorials
+        </a>
         <a
           href="/account"
           aria-current={active ? "page" : undefined}

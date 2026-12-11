@@ -1,4 +1,4 @@
-const ADMIN_PATHS = new Set(["/admin/portal-access", "/admin/customers"]);
+const ADMIN_PATHS = new Set(["/admin/portal-access", "/admin/customers", "/admin/draft-locks"]);
 
 export function normalizeAdminPath(pathname) {
   return String(pathname || "").replace(/\/+$/, "") || "/";
