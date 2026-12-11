@@ -84,6 +84,133 @@ function DateField({ label, value, onChange, detail }) {
   );
 }
 
+function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
+  const [contact, setContact] = useState(() => contactFor(org.contact));
+  const [dates, setDates] = useState(() => draftFor(org.lifecycle));
+  const [saving, setSaving] = useState(false);
+  const [confirmEnding, setConfirmEnding] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => { setContact(contactFor(org.contact)); }, [org.contact]);
+  useEffect(() => { setDates(draftFor(org.lifecycle)); }, [org.lifecycle]);
+
+  const originalContact = contactFor(org.contact);
+  const originalDates = draftFor(org.lifecycle);
+  const contactChanged = contact.name !== originalContact.name || contact.phone !== originalContact.phone;
+  const datesChanged = ["pilotSignedAt", "pilotExpiresAt", "ongoingStartedAt", "ongoingExpiresAt"]
+    .some((field) => dates[field] !== originalDates[field]);
+  const status = org.deletion ? "Deleting" : STATUS_LABELS[org.lifecycle?.status || "untracked"];
+
+  function updateContact(field, value) {
+    setContact((current) => ({ ...current, [field]: value }));
+    setError("");
+    setSaved(false);
+  }
+
+  function updateDate(field, value) {
+    setDates((current) => ({ ...current, [field]: value }));
+    setConfirmEnding(false);
+    setError("");
+    setSaved(false);
+  }
+
+  async function saveRow() {
+    if (!session?.access_token || (!contactChanged && !datesChanged)) return;
+    setSaving(true);
+    setError("");
+    setSaved(false);
+    try {
+      const headers = {
+        Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": "application/json",
+      };
+      if (contactChanged) {
+        const response = await fetch("/api/admin/customer-lifecycle", {
+          method: "PATCH", headers,
+          body: JSON.stringify({
+            action: "contact", orgId: org.id,
+            contactName: contact.name, contactPhone: contact.phone,
+          }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || "Unable to save contact details.");
+        onUpdated(org.id, { contact: body.contact });
+      }
+      if (datesChanged) {
+        const response = await fetch("/api/admin/customer-lifecycle", {
+          method: "PATCH", headers,
+          body: JSON.stringify({
+            orgId: org.id,
+            pilotSignedAt: isoValue(dates.pilotSignedAt),
+            pilotExpiresAt: isoValue(dates.pilotExpiresAt),
+            ongoingStartedAt: isoValue(dates.ongoingStartedAt),
+            ongoingExpiresAt: isoValue(dates.ongoingExpiresAt),
+            internalNotes: org.lifecycle?.internalNotes || "",
+            confirmImmediateExpiration: confirmEnding,
+          }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          if (response.status === 409 && /confirm/i.test(body.error || "")) setConfirmEnding(true);
+          throw new Error(body.error || "Unable to save customer dates.");
+        }
+        onUpdated(org.id, { lifecycle: body.lifecycle });
+      }
+      setConfirmEnding(false);
+      setSaved(true);
+    } catch (saveError) {
+      setError(saveError.message || "Unable to save this row.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const inputClass = "h-9 w-full rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-[var(--brand)]";
+  return (
+    <>
+      <tr className="border-t border-border align-top">
+        <th scope="row" className="sticky left-0 z-10 min-w-48 max-w-56 bg-background px-3 py-2 text-left text-sm font-semibold">
+          <span className="whitespace-normal break-words">{org.name}</span>
+        </th>
+        <td className="min-w-28 px-2 py-2 text-xs text-foreground/65">{status}</td>
+        <td className="min-w-36 px-2 py-2"><input aria-label={`${org.name} contact name`} value={contact.name}
+          onChange={(event) => updateContact("name", event.target.value)} disabled={saving || Boolean(org.deletion)}
+          className={inputClass} /></td>
+        <td className="min-w-32 px-2 py-2"><input aria-label={`${org.name} phone number`} type="tel" value={contact.phone}
+          onChange={(event) => updateContact("phone", event.target.value)} disabled={saving || Boolean(org.deletion)}
+          className={inputClass} /></td>
+        {[
+          ["pilotSignedAt", "pilot signed"],
+          ["pilotExpiresAt", "pilot expires"],
+          ["ongoingStartedAt", "ongoing starts"],
+          ["ongoingExpiresAt", "ongoing ends"],
+        ].map(([field, label]) => (
+          <td key={field} className="min-w-44 px-2 py-2">
+            <input aria-label={`${org.name} ${label}`} type="datetime-local" value={dates[field]}
+              onChange={(event) => updateDate(field, event.target.value)}
+              disabled={saving || Boolean(org.deletion)} className={inputClass} />
+          </td>
+        ))}
+        <td className="min-w-28 px-2 py-2">
+          <div className="flex flex-col gap-1">
+            <button type="button" onClick={saveRow} disabled={saving || Boolean(org.deletion) || (!contactChanged && !datesChanged)}
+              className="h-9 rounded-md bg-[var(--brand)] px-2 text-xs font-semibold text-white disabled:opacity-40">
+              {saving ? "Saving..." : confirmEnding ? "Confirm end access" : "Save"}
+            </button>
+            <button type="button" onClick={() => onOpenDetails(org)}
+              className="h-8 rounded-md border border-border px-2 text-xs font-semibold">Details</button>
+            {saved && <span className="text-center text-xs text-emerald-700">Saved</span>}
+          </div>
+        </td>
+      </tr>
+      {error && <tr><td colSpan={9} role="alert" className="bg-red-50 px-3 py-2 text-sm text-red-800">
+        {org.name}: {error}
+      </td></tr>}
+    </>
+  );
+}
+
 export default function CustomerLifecycleAdminPage({ hidden = false }) {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -94,6 +221,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
   const [organizations, setOrganizations] = useState([]);
   const [selectedOrgId, setSelectedOrgId] = useState("");
   const [organizationSearch, setOrganizationSearch] = useState("");
+  const [customerView, setCustomerView] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches ? "table" : "details");
   const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
   const desktopListRef = useRef(null);
   const selectedOptionRef = useRef(null);
@@ -462,6 +590,63 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
         {deletionNotice && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{deletionNotice}</p>}
 
         {accessState === "authorized" && (
+          <div className="mb-4 inline-flex rounded-lg border border-border bg-background p-1" aria-label="Customer view">
+            {[
+              ["table", "Table"],
+              ["details", "Details"],
+            ].map(([view, label]) => (
+              <button key={view} type="button" aria-pressed={customerView === view}
+                onClick={() => setCustomerView(view)}
+                className={`rounded-md px-4 py-2 text-sm font-semibold ${customerView === view ? "bg-[var(--brand)] text-white" : "text-foreground/70 hover:bg-slate-50"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {accessState === "authorized" && customerView === "table" && (
+          <section className="overflow-hidden rounded-lg border border-border bg-background shadow-sm" aria-label="Customer table">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3">
+              <div>
+                <h2 className="text-base font-semibold">Organizations</h2>
+                <p className="text-xs text-foreground/60">Edit a row, then save it. Open Details for notes or deletion.</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input type="search" value={organizationSearch} aria-label="Search customer table"
+                  onChange={(event) => setOrganizationSearch(event.target.value)} placeholder="Search organizations"
+                  className="h-10 w-52 max-w-[55vw] rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-[var(--brand)]" />
+                <span className="text-xs text-foreground/55">{filteredOrganizations.length}/{organizations.length}</span>
+              </div>
+            </div>
+            <div className="max-h-[72vh] overflow-auto overscroll-contain">
+              <table className="min-w-[1380px] w-full border-collapse text-left">
+                <thead className="sticky top-0 z-20 bg-slate-50 text-xs font-semibold text-foreground/65">
+                  <tr>
+                    {["Organization", "Status", "Contact name", "Phone", "Pilot signed", "Pilot expires", "Ongoing starts", "Ongoing ends", "Actions"]
+                      .map((label, index) => <th key={label} scope="col"
+                        className={`border-b border-border px-3 py-2 ${index === 0 ? "sticky left-0 z-30 bg-slate-50" : ""}`}>{label}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredOrganizations.map((org) => <CustomerTableRow key={org.id} org={org} session={session}
+                    onUpdated={(orgId, patch) => {
+                      setOrganizations((current) => current.map((row) => row.id === orgId ? { ...row, ...patch } : row));
+                      if (orgId === selectedOrgId) {
+                        if (patch.contact) setContactDraft(contactFor(patch.contact));
+                        if (patch.lifecycle) setDraft(draftFor(patch.lifecycle));
+                      }
+                    }}
+                    onOpenDetails={(row) => { selectOrganization(row); setCustomerView("details"); }} />)}
+                </tbody>
+              </table>
+              {!organizations.length && <p className="p-4 text-sm text-foreground/60">No organizations yet.</p>}
+              {organizations.length > 0 && !filteredOrganizations.length &&
+                <p className="p-4 text-sm text-foreground/60">No matching organizations.</p>}
+            </div>
+          </section>
+        )}
+
+        {accessState === "authorized" && customerView === "details" && (
           <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
             <div ref={mobilePickerRef} className="relative lg:hidden">
               <button type="button" aria-expanded={mobilePickerOpen} aria-controls="customer-organization-picker"
