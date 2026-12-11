@@ -123,13 +123,25 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
   const [confirmEnding, setConfirmEnding] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const contactContext = useRef({ userId, orgId: org.id, baseline: org.contact });
+  const datesContext = useRef({ userId, orgId: org.id, baseline: org.lifecycle });
 
   useEffect(() => { setContact(editableContactFor(userId, org)); }, [userId, org.id, org.contact]);
   useEffect(() => { setDates(editableDatesFor(userId, org)); }, [userId, org.id, org.lifecycle]);
   useEffect(() => {
+    const context = contactContext.current;
+    if (context.userId !== userId || context.orgId !== org.id || context.baseline !== org.contact) {
+      contactContext.current = { userId, orgId: org.id, baseline: org.contact };
+      return;
+    }
     writeCustomerEditDraft(userId, org.id, "contact", contact, contactFor(org.contact));
   }, [userId, org.id, org.contact, contact]);
   useEffect(() => {
+    const context = datesContext.current;
+    if (context.userId !== userId || context.orgId !== org.id || context.baseline !== org.lifecycle) {
+      datesContext.current = { userId, orgId: org.id, baseline: org.lifecycle };
+      return;
+    }
     writeCustomerEditDraft(userId, org.id, "dates", dateValues(dates), dateValues(draftFor(org.lifecycle)));
   }, [userId, org.id, org.lifecycle, dates]);
 
@@ -405,6 +417,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     const query = organizationSearch.trim().toLocaleLowerCase();
     return query ? organizations.filter((org) => org.name.toLocaleLowerCase().includes(query)) : organizations;
   }, [organizations, organizationSearch]);
+  const detailContext = useRef(null);
 
   const detailHasUnsavedEdits = Boolean(selectedOrg && (
     contactDraft.name !== contactFor(selectedOrg.contact).name ||
@@ -416,6 +429,15 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
   useEffect(() => {
     if (customerView !== "details" || !selectedOrg || !session?.user?.id) return;
     const userId = session.user.id;
+    const context = detailContext.current;
+    if (context && (context.userId !== userId || context.orgId !== selectedOrg.id ||
+      context.contact !== selectedOrg.contact || context.lifecycle !== selectedOrg.lifecycle)) {
+      detailContext.current = { userId, orgId: selectedOrg.id,
+        contact: selectedOrg.contact, lifecycle: selectedOrg.lifecycle };
+      return;
+    }
+    detailContext.current = { userId, orgId: selectedOrg.id,
+      contact: selectedOrg.contact, lifecycle: selectedOrg.lifecycle };
     writeCustomerEditDraft(userId, selectedOrg.id, "contact", contactDraft, contactFor(selectedOrg.contact));
     writeCustomerEditDraft(userId, selectedOrg.id, "dates", dateValues(draft), dateValues(draftFor(selectedOrg.lifecycle)));
     writeCustomerEditDraft(userId, selectedOrg.id, "notes",
