@@ -101,7 +101,7 @@ const STATUS_LABELS = {
 
 const STATUS_CLASSES = {
   untracked: "border-slate-200 bg-slate-100 text-slate-700",
-  pilot: "border-blue-200 bg-blue-50 text-blue-800",
+  pilot: "border-blue-700 bg-blue-700 text-white",
   ongoing: "border-emerald-200 bg-emerald-50 text-emerald-800",
   expired: "border-red-200 bg-red-50 text-red-800",
   "access-ended": "border-red-200 bg-red-50 text-red-800",
@@ -289,16 +289,26 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
               : saved && <span role="status" className="text-[11px] text-emerald-700">{saved}</span>}
           </div>
         </th>
-        <td className="min-w-56 px-2 py-2"><input aria-label={`${org.name} contact name`} value={contact.name}
-          maxLength={120} autoCapitalize="words"
-          onChange={(event) => updateContact("name", event.target.value)}
-          onBlur={() => setContact((current) => ({ ...current, name: capitalizeContactName(current.name) }))}
-          disabled={saving || Boolean(org.deletion)} className={inputClass} /></td>
-        <td className="min-w-40 px-2 py-2"><input aria-label={`${org.name} phone number`} type="tel"
-          inputMode="tel" value={contact.phone} maxLength={40} placeholder="(555) 555-5555"
-          onChange={(event) => updateContact("phone", event.target.value)}
-          onBlur={() => setContact((current) => ({ ...current, phone: formatUsPhoneNumber(current.phone) }))}
-          disabled={saving || Boolean(org.deletion)} className={inputClass} /></td>
+        <td className="min-w-72 px-2 py-2">
+          <div className="grid gap-1">
+            <label className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-1">
+              <span className="text-[11px] font-semibold text-foreground/65">Name</span>
+              <input aria-label={`${org.name} contact name`} value={contact.name}
+                maxLength={120} autoCapitalize="words"
+                onChange={(event) => updateContact("name", event.target.value)}
+                onBlur={() => setContact((current) => ({ ...current, name: capitalizeContactName(current.name) }))}
+                disabled={saving || Boolean(org.deletion)} className={inputClass} />
+            </label>
+            <label className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-1">
+              <span className="text-[11px] font-semibold text-foreground/65">Phone</span>
+              <input aria-label={`${org.name} phone number`} type="tel"
+                inputMode="tel" value={contact.phone} maxLength={40} placeholder="(555) 555-5555"
+                onChange={(event) => updateContact("phone", event.target.value)}
+                onBlur={() => setContact((current) => ({ ...current, phone: formatUsPhoneNumber(current.phone) }))}
+                disabled={saving || Boolean(org.deletion)} className={inputClass} />
+            </label>
+          </div>
+        </td>
         {[
           ["Pilot", [["pilotSignedAt", "Signed"], ["pilotExpiresAt", "Expires"]]],
           ["Ongoing", [["ongoingStartedAt", "Starts"], ["ongoingExpiresAt", "Ends"]]],
@@ -333,7 +343,7 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
           </td>
         ))}
       </tr>
-      {error && <tr><td colSpan={5} role="alert" className="bg-red-50 px-3 py-2 text-sm text-red-800">
+      {error && <tr><td colSpan={4} role="alert" className="bg-red-50 px-3 py-2 text-sm text-red-800">
         {org.name}: {error}
       </td></tr>}
     </>
@@ -826,10 +836,10 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
               </div>
             </div>
             <div ref={tableScrollRef} className="max-h-[72vh] overflow-auto overscroll-contain">
-              <table className="min-w-[1120px] w-full border-collapse text-left">
+              <table className="min-w-[1040px] w-full border-collapse text-left">
                 <thead className="sticky top-0 z-20 bg-slate-50 text-xs font-semibold text-foreground/65">
                   <tr>
-                    {["Organization", "Contact name", "Phone", "Pilot", "Ongoing"]
+                    {["Organization", "Contact", "Pilot", "Ongoing"]
                       .map((label, index) => <th key={label} scope="col"
                         className={`border-b border-border px-3 py-2 ${index === 0 ? "sticky left-0 z-30 bg-slate-50" : ""}`}>{label}</th>)}
                   </tr>
