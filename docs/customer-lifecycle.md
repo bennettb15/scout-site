@@ -2,6 +2,8 @@
 
 The private `/admin/customers` page records pilot and ongoing agreement dates for each organization. Only `brian@scoutclear.com` and `bennettb15@gmail.com` can read or edit these records. The API enforces this restriction, and other organization managers and owners do not receive platform admin email rows from Portal Access.
 
+Each organization also has optional contact name and phone fields. These save separately from the commercial dates, so updating a contact cannot change an access cutoff. The values are kept in the private `organization_contact_details` table and are removed when the organization is deleted. Apply `supabase/migrations/202612110001_organization_contact_details.sql` before deploying the contact UI and API.
+
 - The pilot cutoff defaults to exactly 30 days after the signed timestamp. A written extension can be recorded by changing the pilot expiration.
 - An ongoing subscription needs a start date. Its end date stays blank while monthly access renews; when the customer cancels, enter the end of the current paid period. An ongoing start cannot be later than the pilot cutoff. Once ongoing access starts, its optional end date replaces the pilot cutoff.
 - Saving a cutoff that has already passed requires confirmation and runs access expiration immediately.
