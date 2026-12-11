@@ -87,6 +87,10 @@ function dateLabel(iso) {
   }).format(date);
 }
 
+function isExpiredDate(value) {
+  return Boolean(value) && new Date(value).getTime() <= Date.now();
+}
+
 const STATUS_LABELS = {
   untracked: "No dates set",
   pilot: "Pilot active",
@@ -95,17 +99,35 @@ const STATUS_LABELS = {
   "access-ended": "Access ended",
 };
 
-function DateField({ label, value, onChange, onClear, detail }) {
+const STATUS_CLASSES = {
+  untracked: "border-slate-200 bg-slate-100 text-slate-700",
+  pilot: "border-blue-200 bg-blue-50 text-blue-800",
+  ongoing: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  expired: "border-red-200 bg-red-50 text-red-800",
+  "access-ended": "border-red-200 bg-red-50 text-red-800",
+  deleting: "border-slate-200 bg-slate-100 text-slate-700",
+};
+
+function pilotRestorationNotice(memberships, invites) {
+  const parts = ["Pilot dates cleared."];
+  parts.push(memberships > 0
+    ? `Access restored for ${memberships} customer account${memberships === 1 ? "" : "s"}.`
+    : "No existing customer accounts were restored.");
+  if (invites > 0) parts.push(`${invites} pending invite${invites === 1 ? " was" : "s were"} reopened.`);
+  return parts.join(" ");
+}
+
+function DateField({ label, value, onChange, onClear, detail, expired = false }) {
   return (
     <div className="grid min-w-0 gap-1.5 text-sm font-semibold text-foreground">
-      <span>{label}</span>
+      <span>{label}{expired && <span className="ml-2 font-semibold text-red-800">Expired</span>}</span>
       <div className="flex min-w-0 items-center gap-2">
         <input
           aria-label={label}
           type="datetime-local"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-base font-normal outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15"
+          className={`h-11 min-w-0 flex-1 rounded-lg border px-3 text-base font-normal outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15 ${expired ? "border-red-400 bg-red-50 text-red-900" : "border-border bg-background"}`}
         />
         {value && <button type="button" onClick={onClear}
           className="h-11 rounded-lg border border-border bg-background px-3 text-sm font-semibold">Clear</button>}
@@ -149,7 +171,8 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
   const originalDates = draftFor(org.lifecycle);
   const contactChanged = contact.name !== originalContact.name || contact.phone !== originalContact.phone;
   const datesChanged = DATE_FIELDS.some((field) => dates[field] !== originalDates[field]);
-  const status = org.deletion ? "Deleting" : STATUS_LABELS[org.lifecycle?.status || "untracked"];
+  const statusKey = org.deletion ? "deleting" : org.lifecycle?.status || "untracked";
+  const status = org.deletion ? "Deleting" : STATUS_LABELS[statusKey];
 
   function updateContact(field, value) {
     setContact((current) => ({ ...current, [field]: value }));
@@ -185,6 +208,7 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
     setSaving(true);
     setError("");
     setSaved(false);
+    let savedMessage = "Saved";
     try {
       const headers = {
         Authorization: `Bearer ${session.access_token}`,
@@ -225,9 +249,16 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
         clearCustomerEditDraft(userId, org.id, "dates");
         setDates((current) => ({ ...current, ...dateValues(draftFor(body.lifecycle)) }));
         onUpdated(org.id, { lifecycle: body.lifecycle });
+        if (body.pilotClearedAfterExpiration) {
+          savedMessage = body.restoredMemberships > 0
+            ? `Restored ${body.restoredMemberships} account${body.restoredMemberships === 1 ? "" : "s"}`
+            : body.restoredInvites > 0
+              ? `Reopened ${body.restoredInvites} invite${body.restoredInvites === 1 ? "" : "s"}`
+              : "No accounts restored";
+        }
       }
       setConfirmEnding(false);
-      setSaved(true);
+      setSaved(savedMessage);
     } catch (saveError) {
       setError(saveError.message || "Unable to save this row.");
     } finally {
@@ -238,8 +269,8 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
   const inputClass = "h-9 min-w-0 w-full rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-[var(--brand)]";
   return (
     <>
-      <tr className="border-t border-border align-top">
-        <th scope="row" className="sticky left-0 z-10 min-w-48 max-w-56 bg-background px-3 py-2 text-left text-sm font-semibold">
+      <tr className="border-t border-border align-middle">
+        <th scope="row" className="sticky left-0 z-10 min-w-56 max-w-64 bg-background px-3 py-2 text-left text-sm font-semibold">
           <button type="button" aria-label={`Open details for ${org.name}`}
             onClick={() => {
               writeCustomerEditDraft(userId, org.id, "contact", contact, originalContact);
@@ -247,54 +278,62 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
               onOpenDetails(org);
             }}
             className="whitespace-normal break-words text-left hover:underline focus-visible:underline">{org.name}</button>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_CLASSES[statusKey]}`}>{status}</span>
+            <button type="button" onClick={saveRow} disabled={saving || Boolean(org.deletion) || (!contactChanged && !datesChanged)}
+              className="h-7 whitespace-nowrap rounded-md bg-[var(--brand)] px-2 text-xs font-semibold text-white disabled:opacity-40">
+              {saving ? "Saving..." : confirmEnding ? "Confirm end access" : "Save"}
+            </button>
+            {(contactChanged || datesChanged) && !saving
+              ? <span className="text-[11px] text-amber-800">Draft</span>
+              : saved && <span role="status" className="text-[11px] text-emerald-700">{saved}</span>}
+          </div>
         </th>
-        <td className="min-w-28 px-2 py-2 text-xs text-foreground/65">{status}</td>
-        <td className="min-w-64 px-2 py-2"><input aria-label={`${org.name} contact name`} value={contact.name}
+        <td className="min-w-56 px-2 py-2"><input aria-label={`${org.name} contact name`} value={contact.name}
           maxLength={120} autoCapitalize="words"
           onChange={(event) => updateContact("name", event.target.value)}
           onBlur={() => setContact((current) => ({ ...current, name: capitalizeContactName(current.name) }))}
           disabled={saving || Boolean(org.deletion)} className={inputClass} /></td>
-        <td className="min-w-44 px-2 py-2"><input aria-label={`${org.name} phone number`} type="tel"
+        <td className="min-w-40 px-2 py-2"><input aria-label={`${org.name} phone number`} type="tel"
           inputMode="tel" value={contact.phone} maxLength={40} placeholder="(555) 555-5555"
           onChange={(event) => updateContact("phone", event.target.value)}
           onBlur={() => setContact((current) => ({ ...current, phone: formatUsPhoneNumber(current.phone) }))}
           disabled={saving || Boolean(org.deletion)} className={inputClass} /></td>
         {[
-          ["pilotSignedAt", "pilot signed"],
-          ["pilotExpiresAt", "pilot expires"],
-          ["ongoingStartedAt", "ongoing starts"],
-          ["ongoingExpiresAt", "ongoing ends"],
-        ].map(([field, label]) => (
-          <td key={field} className="min-w-52 px-2 py-2">
-            <div className="flex items-center gap-1">
-              <input aria-label={`${org.name} ${label}`} type="datetime-local" value={dates[field]}
-                onChange={(event) => updateDate(field, event.target.value)}
-                disabled={saving || Boolean(org.deletion)} className={inputClass} />
-              {dates[field] && <button type="button" onClick={() => updateDate(field, "")}
-                disabled={saving || Boolean(org.deletion)}
-                aria-label={field.startsWith("pilot") ? `Clear ${org.name} pilot dates` :
-                  field === "ongoingStartedAt" ? `Clear ${org.name} ongoing dates` : `Clear ${org.name} ongoing end`}
-                title={field.startsWith("pilot") ? "Clear both pilot dates" :
-                  field === "ongoingStartedAt" ? "Clear ongoing start and end" : "Clear ongoing end"}
-                className="flex h-9 w-7 shrink-0 items-center justify-center rounded-md border border-border hover:bg-slate-50">
-                <X className="h-3.5 w-3.5" />
-              </button>}
+          ["Pilot", [["pilotSignedAt", "Signed"], ["pilotExpiresAt", "Expires"]]],
+          ["Ongoing", [["ongoingStartedAt", "Starts"], ["ongoingExpiresAt", "Ends"]]],
+        ].map(([group, fields]) => (
+          <td key={group} className="min-w-64 px-2 py-2">
+            <div className="grid gap-1">
+              {fields.map(([field, label]) => {
+                const expired = (field === "pilotExpiresAt" || field === "ongoingExpiresAt") &&
+                  isExpiredDate(dates[field]);
+                return <div key={field} className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-1">
+                  <span className={`text-[11px] font-semibold ${expired ? "text-red-800" : "text-foreground/65"}`}>
+                    {expired ? "Expired" : label}
+                  </span>
+                  <div className="flex min-w-0 items-center gap-1">
+                    <input aria-label={`${org.name} ${group.toLowerCase()} ${label.toLowerCase()}`} type="datetime-local" value={dates[field]}
+                      onChange={(event) => updateDate(field, event.target.value)}
+                      disabled={saving || Boolean(org.deletion)}
+                      className={`${inputClass} ${expired ? "border-red-400 bg-red-50 text-red-900" : ""}`} />
+                    {dates[field] && <button type="button" onClick={() => updateDate(field, "")}
+                      disabled={saving || Boolean(org.deletion)}
+                      aria-label={field.startsWith("pilot") ? `Clear ${org.name} pilot dates` :
+                        field === "ongoingStartedAt" ? `Clear ${org.name} ongoing dates` : `Clear ${org.name} ongoing end`}
+                      title={field.startsWith("pilot") ? "Clear both pilot dates" :
+                        field === "ongoingStartedAt" ? "Clear ongoing start and end" : "Clear ongoing end"}
+                      className="flex h-9 w-7 shrink-0 items-center justify-center rounded-md border border-border hover:bg-slate-50">
+                      <X className="h-3.5 w-3.5" />
+                    </button>}
+                  </div>
+                </div>;
+              })}
             </div>
           </td>
         ))}
-        <td className="min-w-36 px-2 py-2">
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={saveRow} disabled={saving || Boolean(org.deletion) || (!contactChanged && !datesChanged)}
-              className="h-9 min-w-16 whitespace-nowrap rounded-md bg-[var(--brand)] px-2 text-xs font-semibold text-white disabled:opacity-40">
-              {saving ? "Saving..." : confirmEnding ? "Confirm end access" : "Save"}
-            </button>
-            {(contactChanged || datesChanged) && !saving
-              ? <span className="text-xs text-amber-800">Draft</span>
-              : saved && <span role="status" className="text-xs text-emerald-700">Saved</span>}
-          </div>
-        </td>
       </tr>
-      {error && <tr><td colSpan={9} role="alert" className="bg-red-50 px-3 py-2 text-sm text-red-800">
+      {error && <tr><td colSpan={5} role="alert" className="bg-red-50 px-3 py-2 text-sm text-red-800">
         {org.name}: {error}
       </td></tr>}
     </>
@@ -579,9 +618,11 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
         org.id === selectedOrgId ? { ...org, lifecycle: body.lifecycle } : org
       ));
       setDraft(draftFor(body.lifecycle));
-      setNotice(previouslyEnded && body.lifecycle.status !== "access-ended"
-        ? "Dates saved. Prior customer access remains revoked; invite the customer again through Portal Access."
-        : body.lifecycle.status === "access-ended"
+      setNotice(body.pilotClearedAfterExpiration
+        ? pilotRestorationNotice(body.restoredMemberships, body.restoredInvites)
+        : previouslyEnded && body.lifecycle.status !== "access-ended"
+          ? "Dates saved. Prior customer access remains revoked; invite the customer again through Portal Access."
+          : body.lifecycle.status === "access-ended"
           ? "Dates saved. Customer access has ended."
           : "Customer dates saved.");
       setConfirmImmediateExpiration(false);
@@ -685,14 +726,15 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
   }
 
   function organizationOption(org, fromMobile = false) {
-    const status = org.deletion ? "Deleting organization" : STATUS_LABELS[org.lifecycle?.status || "untracked"];
+    const statusKey = org.deletion ? "deleting" : org.lifecycle?.status || "untracked";
+    const status = org.deletion ? "Deleting" : STATUS_LABELS[statusKey];
     return (
       <button key={org.id} ref={!fromMobile && selectedOrgId === org.id ? selectedOptionRef : undefined}
         type="button" disabled={savingContact} aria-pressed={selectedOrgId === org.id}
         onClick={() => selectOrganization(org, fromMobile)}
         className={`flex min-h-10 min-w-0 w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left disabled:opacity-50 ${selectedOrgId === org.id ? "bg-slate-100 text-foreground" : "hover:bg-slate-50"}`}>
         <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-semibold leading-5">{org.name}</span>
-        <span className="max-w-20 shrink-0 pt-0.5 text-right text-[11px] leading-4 text-foreground/60">{status}</span>
+        <span className={`max-w-24 shrink-0 rounded-full border px-1.5 py-0.5 text-center text-[10px] font-semibold leading-3 ${STATUS_CLASSES[statusKey]}`}>{status}</span>
       </button>
     );
   }
@@ -784,10 +826,10 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
               </div>
             </div>
             <div ref={tableScrollRef} className="max-h-[72vh] overflow-auto overscroll-contain">
-              <table className="min-w-[1380px] w-full border-collapse text-left">
+              <table className="min-w-[1120px] w-full border-collapse text-left">
                 <thead className="sticky top-0 z-20 bg-slate-50 text-xs font-semibold text-foreground/65">
                   <tr>
-                    {["Organization", "Status", "Contact name", "Phone", "Pilot signed", "Pilot expires", "Ongoing starts", "Ongoing ends", "Save"]
+                    {["Organization", "Contact name", "Phone", "Pilot", "Ongoing"]
                       .map((label, index) => <th key={label} scope="col"
                         className={`border-b border-border px-3 py-2 ${index === 0 ? "sticky left-0 z-30 bg-slate-50" : ""}`}>{label}</th>)}
                   </tr>
@@ -872,7 +914,9 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
                   <div className="min-w-0">
                     <h2 className="break-words text-xl font-semibold">{selectedOrg.name}</h2>
-                    <p className="mt-1 text-sm text-foreground/60">{STATUS_LABELS[selectedOrg.lifecycle?.status || "untracked"]}</p>
+                    <p className={`mt-2 inline-block rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_CLASSES[selectedOrg.lifecycle?.status || "untracked"]}`}>
+                      {STATUS_LABELS[selectedOrg.lifecycle?.status || "untracked"]}
+                    </p>
                   </div>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-foreground/70">
                     <ShieldCheck className="h-3.5 w-3.5" /> Private
@@ -920,7 +964,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                           ? thirtyDaysAfter(value) : current.pilotExpiresAt,
                       }) : ({ ...current, pilotSignedAt: "", pilotExpiresAt: "" }))}
                       onClear={() => setDraft((current) => ({ ...current, pilotSignedAt: "", pilotExpiresAt: "" }))} />
-                    <DateField label="Pilot expires" value={draft.pilotExpiresAt}
+                    <DateField label="Pilot expires" value={draft.pilotExpiresAt} expired={isExpiredDate(draft.pilotExpiresAt)}
                       onChange={(value) => setDraft((current) => value
                         ? { ...current, pilotExpiresAt: value }
                         : { ...current, pilotSignedAt: "", pilotExpiresAt: "" })}
@@ -937,7 +981,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                         ? { ...current, ongoingStartedAt: value }
                         : { ...current, ongoingStartedAt: "", ongoingExpiresAt: "" })}
                       onClear={() => setDraft((current) => ({ ...current, ongoingStartedAt: "", ongoingExpiresAt: "" }))} />
-                    <DateField label="Ongoing ends (optional)" value={draft.ongoingExpiresAt}
+                    <DateField label="Ongoing ends (optional)" value={draft.ongoingExpiresAt} expired={isExpiredDate(draft.ongoingExpiresAt)}
                       onChange={(value) => setDraft((current) => ({ ...current, ongoingExpiresAt: value }))}
                       onClear={() => setDraft((current) => ({ ...current, ongoingExpiresAt: "" }))} />
                   </div>
@@ -953,8 +997,13 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                 <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-foreground/70">
                   <p><strong>Current cutoff:</strong> {effectiveExpiration ? dateLabel(isoValue(effectiveExpiration)) : ongoingHasStarted ? "No end date set" : "Not set"}</p>
                   <p className="mt-1">The daily expiration job removes customer organization access after this time. It does not delete the shared login or records; the existing 90-day organization retention process applies after access ends.</p>
-                  {selectedOrg.lifecycle?.accessEndedAt && (
-                    <p className="mt-2 font-semibold text-amber-800">Customer access was last ended {dateLabel(selectedOrg.lifecycle.accessEndedAt)}. New dates do not restore revoked memberships; invite the customer again through Portal Access.</p>
+                  {selectedOrg.lifecycle?.status === "access-ended" && (
+                    <p className="mt-2 font-semibold text-amber-800">
+                      Customer access ended {dateLabel(selectedOrg.lifecycle.accessEndedAt)}. {(!selectedOrg.lifecycle.ongoingStartedAt ||
+                        new Date(selectedOrg.lifecycle.ongoingStartedAt) > new Date(selectedOrg.lifecycle.accessEndedAt))
+                        ? "Clearing both Pilot dates restores memberships removed by that pilot expiration."
+                        : "Changing dates does not restore the memberships removed by this ongoing expiration."}
+                    </p>
                   )}
                 </div>
 

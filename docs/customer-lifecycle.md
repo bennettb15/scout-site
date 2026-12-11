@@ -8,9 +8,11 @@ Each organization also has optional contact name and phone fields. These save se
 - An ongoing subscription needs a start date. Its end date stays blank while monthly access renews; when the customer cancels, enter the end of the current paid period. An ongoing start cannot be later than the pilot cutoff. Once ongoing access starts, its optional end date replaces the pilot cutoff.
 - Saving a cutoff that has already passed requires confirmation and runs access expiration immediately.
 - The existing daily Vercel cron also revokes customer organization memberships and pending invites once a cutoff passes. The cron runs at 03:00 UTC, so scheduled revocation can occur up to about a day after the timestamp. Platform admin memberships remain for cleanup.
-- The existing organization retention process then schedules data removal after 90 days without active customer memberships. New dates do not restore revoked memberships; invite the customer again through Portal Access.
+- The existing organization retention process then schedules data removal after 90 days without active customer memberships. Clearing both dates of an expired pilot restores only memberships revoked by that exact pilot expiration, provided their user accounts still exist. It also reopens pending invites revoked by that expiration if they have not expired. Other date changes do not restore revoked memberships; invite the customer again through Portal Access.
 
 Apply `supabase/migrations/202610190001_customer_lifecycle.sql` first, then `supabase/migrations/202610220001_open_ended_ongoing_access.sql`, before deploying the website code. The existing `ACCOUNT_DELETION_WORKER_ENABLED=true` production setting must remain enabled for the daily expiration job.
+
+Apply `supabase/migrations/202612110003_restore_expired_pilot_access.sql` before deploying the pilot restoration website code. It restores the lifecycle and matching memberships in one transaction and leaves manual revocations untouched.
 
 ## Manual organization deletion
 
