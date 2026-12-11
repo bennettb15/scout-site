@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Clock, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Clock, RefreshCw, ShieldCheck, Trash2, X } from "lucide-react";
 import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
 import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import AccountMenu from "./components/AccountMenu";
@@ -69,18 +69,23 @@ const STATUS_LABELS = {
   "access-ended": "Access ended",
 };
 
-function DateField({ label, value, onChange, detail }) {
+function DateField({ label, value, onChange, onClear, detail }) {
   return (
-    <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-foreground">
-      {label}
-      <input
-        type="datetime-local"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-11 min-w-0 w-full rounded-lg border border-border bg-background px-3 text-base font-normal outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15"
-      />
+    <div className="grid min-w-0 gap-1.5 text-sm font-semibold text-foreground">
+      <span>{label}</span>
+      <div className="flex min-w-0 items-center gap-2">
+        <input
+          aria-label={label}
+          type="datetime-local"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-base font-normal outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15"
+        />
+        {value && <button type="button" onClick={onClear}
+          className="h-11 rounded-lg border border-border bg-background px-3 text-sm font-semibold">Clear</button>}
+      </div>
       {detail && <span className="text-xs font-normal text-foreground/60">{detail}</span>}
-    </label>
+    </div>
   );
 }
 
@@ -109,7 +114,23 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
   }
 
   function updateDate(field, value) {
-    setDates((current) => ({ ...current, [field]: value }));
+    setDates((current) => {
+      if (!value && (field === "pilotSignedAt" || field === "pilotExpiresAt")) {
+        return { ...current, pilotSignedAt: "", pilotExpiresAt: "" };
+      }
+      if (!value && field === "ongoingStartedAt") {
+        return { ...current, ongoingStartedAt: "", ongoingExpiresAt: "" };
+      }
+      if (field === "pilotSignedAt") {
+        return {
+          ...current,
+          pilotSignedAt: value,
+          pilotExpiresAt: !current.pilotExpiresAt || current.pilotExpiresAt === thirtyDaysAfter(current.pilotSignedAt)
+            ? thirtyDaysAfter(value) : current.pilotExpiresAt,
+        };
+      }
+      return { ...current, [field]: value };
+    });
     setConfirmEnding(false);
     setError("");
     setSaved(false);
@@ -166,12 +187,17 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
     }
   }
 
-  const inputClass = "h-9 w-full rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-[var(--brand)]";
+  const inputClass = "h-9 min-w-0 w-full rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-[var(--brand)]";
   return (
     <>
       <tr className="border-t border-border align-top">
         <th scope="row" className="sticky left-0 z-10 min-w-48 max-w-56 bg-background px-3 py-2 text-left text-sm font-semibold">
-          <span className="whitespace-normal break-words">{org.name}</span>
+          <button type="button" aria-label={`Open details for ${org.name}`}
+            onClick={() => {
+              if ((contactChanged || datesChanged) && !window.confirm("Discard unsaved changes in this row?")) return;
+              onOpenDetails(org);
+            }}
+            className="whitespace-normal break-words text-left hover:underline focus-visible:underline">{org.name}</button>
         </th>
         <td className="min-w-28 px-2 py-2 text-xs text-foreground/65">{status}</td>
         <td className="min-w-36 px-2 py-2"><input aria-label={`${org.name} contact name`} value={contact.name}
@@ -186,21 +212,30 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
           ["ongoingStartedAt", "ongoing starts"],
           ["ongoingExpiresAt", "ongoing ends"],
         ].map(([field, label]) => (
-          <td key={field} className="min-w-44 px-2 py-2">
-            <input aria-label={`${org.name} ${label}`} type="datetime-local" value={dates[field]}
-              onChange={(event) => updateDate(field, event.target.value)}
-              disabled={saving || Boolean(org.deletion)} className={inputClass} />
+          <td key={field} className="min-w-52 px-2 py-2">
+            <div className="flex items-center gap-1">
+              <input aria-label={`${org.name} ${label}`} type="datetime-local" value={dates[field]}
+                onChange={(event) => updateDate(field, event.target.value)}
+                disabled={saving || Boolean(org.deletion)} className={inputClass} />
+              {dates[field] && <button type="button" onClick={() => updateDate(field, "")}
+                disabled={saving || Boolean(org.deletion)}
+                aria-label={field.startsWith("pilot") ? `Clear ${org.name} pilot dates` :
+                  field === "ongoingStartedAt" ? `Clear ${org.name} ongoing dates` : `Clear ${org.name} ongoing end`}
+                title={field.startsWith("pilot") ? "Clear both pilot dates" :
+                  field === "ongoingStartedAt" ? "Clear ongoing start and end" : "Clear ongoing end"}
+                className="flex h-9 w-7 shrink-0 items-center justify-center rounded-md border border-border hover:bg-slate-50">
+                <X className="h-3.5 w-3.5" />
+              </button>}
+            </div>
           </td>
         ))}
-        <td className="min-w-28 px-2 py-2">
-          <div className="flex flex-col gap-1">
+        <td className="min-w-36 px-2 py-2">
+          <div className="flex items-center gap-2">
             <button type="button" onClick={saveRow} disabled={saving || Boolean(org.deletion) || (!contactChanged && !datesChanged)}
-              className="h-9 rounded-md bg-[var(--brand)] px-2 text-xs font-semibold text-white disabled:opacity-40">
+              className="h-9 min-w-16 whitespace-nowrap rounded-md bg-[var(--brand)] px-2 text-xs font-semibold text-white disabled:opacity-40">
               {saving ? "Saving..." : confirmEnding ? "Confirm end access" : "Save"}
             </button>
-            <button type="button" onClick={() => onOpenDetails(org)}
-              className="h-8 rounded-md border border-border px-2 text-xs font-semibold">Details</button>
-            {saved && <span className="text-center text-xs text-emerald-700">Saved</span>}
+            {saved && <span role="status" className="text-xs text-emerald-700">Saved</span>}
           </div>
         </td>
       </tr>
@@ -609,7 +644,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3">
               <div>
                 <h2 className="text-base font-semibold">Organizations</h2>
-                <p className="text-xs text-foreground/60">Edit a row, then save it. Open Details for notes or deletion.</p>
+                <p className="text-xs text-foreground/60">Edit a row, then save it. Select an organization name for notes or deletion.</p>
               </div>
               <div className="flex items-center gap-2">
                 <input type="search" value={organizationSearch} aria-label="Search customer table"
@@ -622,7 +657,7 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
               <table className="min-w-[1380px] w-full border-collapse text-left">
                 <thead className="sticky top-0 z-20 bg-slate-50 text-xs font-semibold text-foreground/65">
                   <tr>
-                    {["Organization", "Status", "Contact name", "Phone", "Pilot signed", "Pilot expires", "Ongoing starts", "Ongoing ends", "Actions"]
+                    {["Organization", "Status", "Contact name", "Phone", "Pilot signed", "Pilot expires", "Ongoing starts", "Ongoing ends", "Save"]
                       .map((label, index) => <th key={label} scope="col"
                         className={`border-b border-border px-3 py-2 ${index === 0 ? "sticky left-0 z-30 bg-slate-50" : ""}`}>{label}</th>)}
                   </tr>
@@ -742,14 +777,18 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                   <p className="mt-1 text-sm text-foreground/60">The expiration defaults to 30 days after signing. Change it here to record a written extension.</p>
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     <DateField label="Pilot signed" value={draft.pilotSignedAt}
-                      onChange={(value) => setDraft((current) => ({
+                      onChange={(value) => setDraft((current) => value ? ({
                         ...current,
                         pilotSignedAt: value,
                         pilotExpiresAt: !current.pilotExpiresAt || current.pilotExpiresAt === thirtyDaysAfter(current.pilotSignedAt)
                           ? thirtyDaysAfter(value) : current.pilotExpiresAt,
-                      }))} />
+                      }) : ({ ...current, pilotSignedAt: "", pilotExpiresAt: "" }))}
+                      onClear={() => setDraft((current) => ({ ...current, pilotSignedAt: "", pilotExpiresAt: "" }))} />
                     <DateField label="Pilot expires" value={draft.pilotExpiresAt}
-                      onChange={(value) => setDraft((current) => ({ ...current, pilotExpiresAt: value }))} />
+                      onChange={(value) => setDraft((current) => value
+                        ? { ...current, pilotExpiresAt: value }
+                        : { ...current, pilotSignedAt: "", pilotExpiresAt: "" })}
+                      onClear={() => setDraft((current) => ({ ...current, pilotSignedAt: "", pilotExpiresAt: "" }))} />
                   </div>
                 </section>
 
@@ -758,9 +797,13 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                   <p className="mt-1 text-sm text-foreground/60">After the customer accepts paid access, set its start date. Leave the end blank while the subscription renews monthly. If they cancel, set the end to the close of their current paid period. Paid access must start by the pilot cutoff; extend the pilot first if needed.</p>
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     <DateField label="Ongoing starts" value={draft.ongoingStartedAt}
-                      onChange={(value) => setDraft((current) => ({ ...current, ongoingStartedAt: value }))} />
+                      onChange={(value) => setDraft((current) => value
+                        ? { ...current, ongoingStartedAt: value }
+                        : { ...current, ongoingStartedAt: "", ongoingExpiresAt: "" })}
+                      onClear={() => setDraft((current) => ({ ...current, ongoingStartedAt: "", ongoingExpiresAt: "" }))} />
                     <DateField label="Ongoing ends (optional)" value={draft.ongoingExpiresAt}
-                      onChange={(value) => setDraft((current) => ({ ...current, ongoingExpiresAt: value }))} />
+                      onChange={(value) => setDraft((current) => ({ ...current, ongoingExpiresAt: value }))}
+                      onClear={() => setDraft((current) => ({ ...current, ongoingExpiresAt: "" }))} />
                   </div>
                 </section>
 
