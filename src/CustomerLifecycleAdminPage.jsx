@@ -5,6 +5,7 @@ import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import AccountMenu from "./components/AccountMenu";
 import PortalNavigation from "./components/PortalNavigation";
 import AdminSectionNavigation from "./components/AdminSectionNavigation";
+import { capitalizeContactName, formatUsPhoneNumber } from "../api-lib/customerContactFormatting.js";
 
 const EMPTY_DRAFT = {
   pilotSignedAt: "",
@@ -17,7 +18,10 @@ const EMPTY_DRAFT = {
 const EMPTY_CONTACT = { name: "", phone: "" };
 
 function contactFor(contact) {
-  return contact ? { name: contact.name || "", phone: contact.phone || "" } : { ...EMPTY_CONTACT };
+  return contact ? {
+    name: capitalizeContactName(contact.name || ""),
+    phone: formatUsPhoneNumber(contact.phone || ""),
+  } : { ...EMPTY_CONTACT };
 }
 
 function localInput(iso) {
@@ -200,12 +204,16 @@ function CustomerTableRow({ org, session, onUpdated, onOpenDetails }) {
             className="whitespace-normal break-words text-left hover:underline focus-visible:underline">{org.name}</button>
         </th>
         <td className="min-w-28 px-2 py-2 text-xs text-foreground/65">{status}</td>
-        <td className="min-w-36 px-2 py-2"><input aria-label={`${org.name} contact name`} value={contact.name}
-          onChange={(event) => updateContact("name", event.target.value)} disabled={saving || Boolean(org.deletion)}
-          className={inputClass} /></td>
-        <td className="min-w-32 px-2 py-2"><input aria-label={`${org.name} phone number`} type="tel" value={contact.phone}
-          onChange={(event) => updateContact("phone", event.target.value)} disabled={saving || Boolean(org.deletion)}
-          className={inputClass} /></td>
+        <td className="min-w-64 px-2 py-2"><input aria-label={`${org.name} contact name`} value={contact.name}
+          maxLength={120} autoCapitalize="words"
+          onChange={(event) => updateContact("name", event.target.value)}
+          onBlur={() => setContact((current) => ({ ...current, name: capitalizeContactName(current.name) }))}
+          disabled={saving || Boolean(org.deletion)} className={inputClass} /></td>
+        <td className="min-w-44 px-2 py-2"><input aria-label={`${org.name} phone number`} type="tel"
+          inputMode="tel" value={contact.phone} maxLength={40} placeholder="(555) 555-5555"
+          onChange={(event) => updateContact("phone", event.target.value)}
+          onBlur={() => setContact((current) => ({ ...current, phone: formatUsPhoneNumber(current.phone) }))}
+          disabled={saving || Boolean(org.deletion)} className={inputClass} /></td>
         {[
           ["pilotSignedAt", "pilot signed"],
           ["pilotExpiresAt", "pilot expires"],
@@ -753,13 +761,16 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
                   <h3 className="text-base font-semibold">Organization contact</h3>
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Contact name
-                      <input type="text" value={contactDraft.name} maxLength={120} autoComplete="off"
+                      <input type="text" value={contactDraft.name} maxLength={120} autoComplete="off" autoCapitalize="words"
                         onChange={(event) => setContactDraft((current) => ({ ...current, name: event.target.value }))}
+                        onBlur={() => setContactDraft((current) => ({ ...current, name: capitalizeContactName(current.name) }))}
                         className="h-11 min-w-0 w-full rounded-lg border border-border bg-background px-3 text-base font-normal" />
                     </label>
                     <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Phone number
-                      <input type="tel" value={contactDraft.phone} maxLength={40} autoComplete="off"
+                      <input type="tel" inputMode="tel" value={contactDraft.phone} maxLength={40} autoComplete="off"
+                        placeholder="(555) 555-5555"
                         onChange={(event) => setContactDraft((current) => ({ ...current, phone: event.target.value }))}
+                        onBlur={() => setContactDraft((current) => ({ ...current, phone: formatUsPhoneNumber(current.phone) }))}
                         className="h-11 min-w-0 w-full rounded-lg border border-border bg-background px-3 text-base font-normal" />
                     </label>
                   </div>
