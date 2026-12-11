@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Clock, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Clock, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
 import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import AccountMenu from "./components/AccountMenu";
@@ -93,6 +93,11 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
   const [accessState, setAccessState] = useState("signed-out");
   const [organizations, setOrganizations] = useState([]);
   const [selectedOrgId, setSelectedOrgId] = useState("");
+  const [organizationSearch, setOrganizationSearch] = useState("");
+  const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
+  const desktopListRef = useRef(null);
+  const selectedOptionRef = useRef(null);
+  const mobilePickerRef = useRef(null);
   const [draft, setDraft] = useState({ ...EMPTY_DRAFT });
   const [contactDraft, setContactDraft] = useState({ ...EMPTY_CONTACT });
   const [loading, setLoading] = useState(false);
@@ -188,6 +193,36 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     () => organizations.find((org) => org.id === selectedOrgId) || null,
     [organizations, selectedOrgId]
   );
+  const filteredOrganizations = useMemo(() => {
+    const query = organizationSearch.trim().toLocaleLowerCase();
+    return query ? organizations.filter((org) => org.name.toLocaleLowerCase().includes(query)) : organizations;
+  }, [organizations, organizationSearch]);
+
+  useEffect(() => {
+    const list = desktopListRef.current;
+    const selected = selectedOptionRef.current;
+    if (!list || !selected) return;
+    const listRect = list.getBoundingClientRect();
+    const selectedRect = selected.getBoundingClientRect();
+    if (selectedRect.top < listRect.top) list.scrollTop -= listRect.top - selectedRect.top;
+    else if (selectedRect.bottom > listRect.bottom) list.scrollTop += selectedRect.bottom - listRect.bottom;
+  }, [selectedOrgId, filteredOrganizations]);
+
+  useEffect(() => {
+    if (!mobilePickerOpen) return undefined;
+    const closeOutside = (event) => {
+      if (!mobilePickerRef.current?.contains(event.target)) setMobilePickerOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setMobilePickerOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mobilePickerOpen]);
 
   useEffect(() => {
     if (!session?.access_token || !organizations.some((org) => org.deletion)) return;
@@ -343,6 +378,36 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
     }
   }
 
+  function selectOrganization(org, fromMobile = false) {
+    setSelectedOrgId(org.id);
+    writePortalContext(session, { orgId: org.id, propertyId: "all" });
+    setDraft(draftFor(org.lifecycle));
+    setContactDraft(contactFor(org.contact));
+    setContactNotice("");
+    setConfirmImmediateExpiration(false);
+    setNotice("");
+    setError("");
+    setConfirmDeletion(false);
+    setDeletionName("");
+    if (fromMobile) {
+      setMobilePickerOpen(false);
+      setOrganizationSearch("");
+    }
+  }
+
+  function organizationOption(org, fromMobile = false) {
+    const status = org.deletion ? "Deleting organization" : STATUS_LABELS[org.lifecycle?.status || "untracked"];
+    return (
+      <button key={org.id} ref={!fromMobile && selectedOrgId === org.id ? selectedOptionRef : undefined}
+        type="button" disabled={savingContact} aria-pressed={selectedOrgId === org.id}
+        onClick={() => selectOrganization(org, fromMobile)}
+        className={`flex min-h-10 min-w-0 w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left disabled:opacity-50 ${selectedOrgId === org.id ? "bg-slate-100 text-foreground" : "hover:bg-slate-50"}`}>
+        <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-semibold leading-5">{org.name}</span>
+        <span className="max-w-20 shrink-0 pt-0.5 text-right text-[11px] leading-4 text-foreground/60">{status}</span>
+      </button>
+    );
+  }
+
   return (
     <div hidden={hidden} style={{ "--brand": "#1C2742", display: hidden ? "none" : undefined }} className="min-h-screen bg-slate-50 text-foreground">
       <header className="border-b border-border bg-background">
@@ -398,28 +463,42 @@ export default function CustomerLifecycleAdminPage({ hidden = false }) {
 
         {accessState === "authorized" && (
           <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-            <aside className="rounded-lg border border-border bg-background p-3 shadow-sm">
-              <div className="px-2 pb-3 text-sm font-semibold text-foreground/65">Organizations</div>
-              {!organizations.length && <p className="px-2 text-sm text-foreground/60">No organizations yet.</p>}
-              <div className="grid gap-1">
-                {organizations.map((org) => (
-                  <button key={org.id} type="button" disabled={savingContact} onClick={() => {
-                    setSelectedOrgId(org.id);
-                    writePortalContext(session, { orgId: org.id, propertyId: "all" });
-                    setDraft(draftFor(org.lifecycle));
-                    setContactDraft(contactFor(org.contact));
-                    setContactNotice("");
-                    setConfirmImmediateExpiration(false);
-                    setNotice("");
-                    setError("");
-                    setConfirmDeletion(false);
-                    setDeletionName("");
-                  }}
-                    className={`min-w-0 w-full rounded-lg px-3 py-3 text-left ${selectedOrgId === org.id ? "bg-slate-100 text-foreground" : "hover:bg-slate-50"}`}>
-                    <span className="block whitespace-normal break-words text-sm font-semibold">{org.name}</span>
-                    <span className="mt-1 block text-xs text-foreground/60">{org.deletion ? "Deleting organization" : STATUS_LABELS[org.lifecycle?.status || "untracked"]}</span>
-                  </button>
-                ))}
+            <div ref={mobilePickerRef} className="relative lg:hidden">
+              <button type="button" aria-expanded={mobilePickerOpen} aria-controls="customer-organization-picker"
+                onClick={() => { setMobilePickerOpen((open) => !open); setOrganizationSearch(""); }}
+                className="flex min-h-14 w-full items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-2 text-left shadow-sm">
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold text-foreground/60">Organization</span>
+                  <span className="block whitespace-normal break-words text-sm font-semibold">{selectedOrg?.name || "Choose organization"}</span>
+                </span>
+                <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${mobilePickerOpen ? "rotate-180" : ""}`} />
+              </button>
+              {mobilePickerOpen && <div id="customer-organization-picker"
+                className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-30 overflow-hidden rounded-lg border border-border bg-background p-3 shadow-lg">
+                <label className="block text-xs font-semibold text-foreground/60" htmlFor="customer-org-mobile-search">Find organization</label>
+                <input id="customer-org-mobile-search" type="search" autoFocus value={organizationSearch}
+                  onChange={(event) => setOrganizationSearch(event.target.value)} placeholder="Search by name"
+                  className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-base outline-none focus:border-[var(--brand)]" />
+                <div className="mt-2 max-h-[min(55vh,22rem)] overflow-y-auto overscroll-contain" aria-label="Organizations">
+                  {filteredOrganizations.map((org) => organizationOption(org, true))}
+                  {!filteredOrganizations.length && <p className="px-2 py-3 text-sm text-foreground/60">No matching organizations.</p>}
+                </div>
+              </div>}
+            </div>
+
+            <aside className="hidden self-start rounded-lg border border-border bg-background p-3 shadow-sm lg:block">
+              <div className="flex items-baseline justify-between gap-2 px-2 pb-2">
+                <div className="text-sm font-semibold text-foreground/65">Organizations</div>
+                <span className="text-xs text-foreground/50">{filteredOrganizations.length}/{organizations.length}</span>
+              </div>
+              <input type="search" value={organizationSearch} aria-label="Search organizations"
+                onChange={(event) => setOrganizationSearch(event.target.value)} placeholder="Search by name"
+                className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-[var(--brand)]" />
+              <div ref={desktopListRef} className="mt-2 max-h-[min(68vh,42rem)] overflow-y-auto overscroll-contain pr-1" aria-label="Organizations">
+                {filteredOrganizations.map((org) => organizationOption(org))}
+                {!organizations.length && <p className="px-2 py-3 text-sm text-foreground/60">No organizations yet.</p>}
+                {organizations.length > 0 && !filteredOrganizations.length &&
+                  <p className="px-2 py-3 text-sm text-foreground/60">No matching organizations.</p>}
               </div>
             </aside>
 
