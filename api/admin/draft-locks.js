@@ -13,7 +13,7 @@ async function runCleanup(service, jobId) {
     for (let offset = 0; offset < objects.length; offset += REMOVE_BATCH) {
       const batch = objects.slice(offset, offset + REMOVE_BATCH);
       for (const bucket of new Set(batch.map((object) => object.bucket))) {
-        if (!["scoutcapture-originals", "scoutcapture-deliverables"].includes(bucket)) {
+        if (!["scoutcapture-originals", "scoutcapture-deliverables", "scoutcapture-session-snapshots"].includes(bucket)) {
           throw new Error("Cleanup contains an unexpected storage bucket.");
         }
         const paths = batch.filter((object) => object.bucket === bucket)

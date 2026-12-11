@@ -51,7 +51,7 @@ function DraftPhoto({ photo, token, hidden }) {
   );
 }
 
-function DraftCard({ draft, token, hidden, busy, onClear, onRetry }) {
+function DraftCard({ draft, token, hidden, busy, actionError, onClear, onRetry }) {
   const [confirming, setConfirming] = useState(false);
   const [typedName, setTypedName] = useState("");
   const photos = draft.photos || [];
@@ -125,6 +125,7 @@ function DraftCard({ draft, token, hidden, busy, onClear, onRetry }) {
           <Trash2 className="h-4 w-4" /> Clear draft and photos
         </button>
       )}
+      {actionError && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800">{actionError}</p>}
     </article>
   );
 }
@@ -141,6 +142,7 @@ export default function DraftLocksAdminPage({ hidden = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [actionFailure, setActionFailure] = useState(null);
   const lastRequest = useRef({ token: null, hidden: true });
 
   useEffect(() => {
@@ -196,9 +198,9 @@ export default function DraftLocksAdminPage({ hidden = false }) {
     if (signInError) setAuthError(signInError.message || "Unable to sign in.");
   }
 
-  async function act(payload) {
+  async function act(payload, propertyId) {
     if (!session?.access_token) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError(""); setNotice(""); setActionFailure(null);
     try {
       const response = await fetch("/api/admin/draft-locks", {
         method: "POST",
@@ -208,7 +210,7 @@ export default function DraftLocksAdminPage({ hidden = false }) {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "Draft cleanup did not complete.");
       setNotice("Draft photos were deleted from cloud storage and the property is available.");
-    } catch (actionError) { setError(actionError.message || "Draft cleanup did not complete."); }
+    } catch (actionError) { setActionFailure({ propertyId, message: actionError.message || "Draft cleanup did not complete." }); }
     finally { setBusy(false); await loadDrafts(session); }
   }
 
@@ -248,10 +250,12 @@ export default function DraftLocksAdminPage({ hidden = false }) {
         {accessState === "authorized" && <div className="grid gap-4">
           {drafts.length === 0 && <p className="rounded-lg border border-border bg-background p-5 text-sm">No current draft locks.</p>}
           {drafts.map((draft) => <DraftCard key={draft.propertyId} draft={draft} token={session?.access_token}
-            hidden={hidden} busy={busy} onClear={(row, name) => act({ action: "clear", propertyId: row.propertyId,
+            hidden={hidden} busy={busy}
+            actionError={actionFailure?.propertyId === draft.propertyId ? actionFailure.message : ""}
+            onClear={(row, name) => act({ action: "clear", propertyId: row.propertyId,
               reviewToken: row.reviewToken, cloudFingerprint: row.cloudFingerprint,
-              confirmPropertyName: name })}
-            onRetry={(jobId) => act({ action: "retry", jobId })} />)}
+              confirmPropertyName: name }, row.propertyId)}
+            onRetry={(jobId) => act({ action: "retry", jobId }, draft.propertyId)} />)}
         </div>}
       </main>
     </div>
