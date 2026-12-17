@@ -5,6 +5,9 @@
       "includeFiles": "{node_modules/pdfkit/js/standard-fonts/**,public/Scout Only Logo Navy Dark NEW.png}",
       "maxDuration": 300
     },
+    "api/discard-draft-files.js": {
+      "maxDuration": 300
+    },
     "api/cron/account-deletion.js": {
       "maxDuration": 300
     },
