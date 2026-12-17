@@ -87,3 +87,19 @@ test("cover uses the first available Overview of the latest ready visit with one
   assert.equal(notesCoverShot(rows, visits.slice(0, 1)).id, "other");
   assert.equal(notesCoverShot(rows, visits.slice(-1)), null);
 });
+
+test("compact Property Report index fits 30 short entries and links every photo", async () => {
+  const image = await sharp({ create: { width: 64, height: 48, channels: 3, background: "white" } }).jpeg().toBuffer();
+  for (const n of [30, 31]) {
+    const pdf = await buildNotesReport({
+      rows: Array.from({ length: n }, (_, i) => ({
+        ...row, image, notes: [], building: "B1", angleIndex: i + 1,
+        status: ["active", "pending_review", "resolved", "regular"][i % 4],
+      })),
+      name: "Sample", scoutLogo: image,
+    });
+    const raw = pdf.toString("latin1");
+    assert.equal(raw.match(/\/Type \/Page\b/g).length, 1 + Math.ceil(n / 30) + Math.ceil(n / 2));
+    assert.equal(raw.match(/\/Subtype \/Link\b/g).length, n);
+  }
+});

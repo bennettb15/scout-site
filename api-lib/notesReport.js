@@ -1,3 +1,4 @@
+import { drawIndexFlagIcon, drawPendingReviewIcon, drawCompleteCheckIcon } from "./reportStatusIcons.js";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import PDFDocument from "pdfkit";
@@ -153,33 +154,49 @@ export async function buildNotesReport({ rows, name, address, orgName, logo, sco
     doc.image(brand, 221, 20, { fit: [170, logo ? 48 : 34], align: "center", valign: "center" });
   }
   drawCover();
-  // Reserve index pages first. Fill in actual destinations after all overflow pages exist.
+  // Reserve the Property Report index first, then fill in ranges and links
+  // once the photo pages and any note continuations have been laid out.
   const indexEntries = [];
-  let lastSection, indexY;
+  const buildingName = (row) => row.building?.trim().replace(/^B(\d+)$/i, "Building $1") || "";
+  const singleDefault = rows.every((row) => !buildingName(row) || /^Building 1$/i.test(buildingName(row)));
+  let section, indexY;
   rows.forEach((row, i) => {
-    const section = [row.building, row.elevation].filter(Boolean).join("  ·  ") || "Property";
-    const title = [row.detailType, row.angleIndex && "Angle " + row.angleIndex].filter(Boolean).join("  ·  ") || "Photo";
-    const sectionChanged = section !== lastSection;
-    if (!indexEntries.length || indexY + (sectionChanged ? 32 : 0) + 21 > 727) {
-      newPage();
-      text("Documentation Index", 64, 81, 23, navy, true);
-      indexY = 124;
-      lastSection = null;
-    }
-    if (section !== lastSection) {
-      if (indexY !== 124) indexY += 8;
-      text(section, 64, indexY, 11, navy, true, { lineBreak: true, width: 480, height: 14, ellipsis: true });
-      indexY += 23;
-      lastSection = section;
-    }
+    const building = singleDefault ? "" : buildingName(row);
+    const elevation = row.elevation?.trim().replace(/\s+elevation$/i, "");
+    const title = [building, elevation && elevation + " Elevation"].filter(Boolean).join(" ") || "Property";
     const state = states[row.status];
-    text(title, 74, indexY, 10, navy, false, { lineBreak: true, width: 322, height: 13, ellipsis: true });
-    if (state) text(state[0], 398, indexY, 9, state[1], true, { width: 98, align: "right" });
-    doc.save().lineWidth(0.5).moveTo(74, indexY + 15).lineTo(548, indexY + 15).stroke(line).restore();
+    const caption = [building, elevation, row.detailType, row.angleIndex && "Angle " + row.angleIndex]
+      .filter(Boolean).join(" | ").toUpperCase() || "PHOTO";
+    const label = caption + (state ? " | " + state[0] : "");
+    const lines = wrap(font(9, false), label, state ? 427 : 440);
+    if (lines.length > 4) lines.splice(2, lines.length - 3, "…");
+    const height = 15 + (lines.length - 1) * 12;
+    const changed = section?.title !== title;
+    if (changed) section = { title, first: i, headers: [] };
+    const newIndex = !i || indexY + (changed ? 34 : 0) + height > 696;
+    if (newIndex) {
+      newPage();
+      text("Documentation Index", 64, 79, 24, "#000000", true);
+      indexY = 120;
+    }
+    const page = doc.bufferedPageRange().count - 1;
+    if (newIndex || changed) {
+      if (!newIndex) indexY += 12;
+      section.headers.push({ page, y: indexY });
+      indexY += 22;
+    }
+    const color = state?.[1] || "#000000";
+    if (state) {
+      const marker = { active: drawIndexFlagIcon, pending_review: drawPendingReviewIcon, resolved: drawCompleteCheckIcon };
+      marker[row.status](doc, 64, indexY + 4, state[3]);
+    }
+    lines.forEach((s, j) => text(s, state ? 77 : 64, indexY + 3 + j * 12, 9, color));
+    doc.save().lineWidth(0.6).dash(1.5, { space: 2.5 })
+      .moveTo(506, indexY + 7.5).lineTo(510, indexY + 7.5).stroke("#a6a6a6").restore();
     const destination = "detail-" + i;
-    doc.goTo(64, indexY - 3, 484, 18, destination);
-    indexEntries.push({ page: doc.bufferedPageRange().count - 1, y: indexY, destination });
-    indexY += 21;
+    doc.goTo(64, indexY, 484, height, destination);
+    indexEntries.push({ page, y: indexY + 3, destination, section });
+    indexY += height + 3;
   });
   const top = 85, bottom = 723, right = 302, width = 274;
   // Reserve one half-page per photo. Overflow belongs to this pair and
@@ -236,12 +253,12 @@ export async function buildNotesReport({ rows, name, address, orgName, logo, sco
     const overflow = pair.map((row, index) => {
       const start = top + index * (half + gap);
       const entry = indexEntries[i + index];
-      entry.target = doc.bufferedPageRange().count;
+      entry.target = entry.section.end = doc.bufferedPageRange().count;
       doc.addNamedDestination(entry.destination, "XYZ", 0, start - 8, null);
       if (index) rule(start - gap / 2);
       return drawRow(row, start, pair.length === 1 ? bottom : start + half);
     });
-    for (const part of overflow) {
+    for (const [index, part] of overflow.entries()) {
       if (!part) continue;
       let lines = part.remaining;
       while (lines.length) {
@@ -251,11 +268,25 @@ export async function buildNotesReport({ rows, name, address, orgName, logo, sco
           { lineBreak: true, width: 244, height: 100, ellipsis: true });
         lines = drawLines(lines, top, bottom);
       }
+      indexEntries[i + index].section.end = doc.bufferedPageRange().count;
     }
   }
-  for (const entry of indexEntries) {
+  for (const [i, entry] of indexEntries.entries()) {
+    const { section } = entry;
+    if (i === section.first) {
+      const first = entry.target, last = section.end;
+      const range = first === last ? " page " + first : " pages " + first + "-" + last;
+      for (const header of section.headers) {
+        doc.switchToPage(header.page);
+        const titleWidth = 484 - font(11, true).widthOfString(range);
+        const title = section.title;
+        text(title, 64, header.y, 11, "#000000", true,
+          { lineBreak: true, width: titleWidth, height: 14, ellipsis: true });
+        text(range, 64 + Math.min(titleWidth, font(11, true).widthOfString(title)), header.y, 11, "#000000", true);
+      }
+    }
     doc.switchToPage(entry.page);
-    text(String(entry.target), 504, entry.y, 10, navy, true, { width: 44, align: "right" });
+    text(String(entry.target), 514, entry.y, 9, "#000000", false, { width: 34, align: "right" });
   }
   const { count } = doc.bufferedPageRange();
   for (let i = 0; i < count; i++) {

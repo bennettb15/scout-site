@@ -28,6 +28,7 @@ import {
 import { fieldResolutionStateFromActivity, latestStatusOverride, normalizedExplicitStatus, packageTimestamp } from "../api-lib/punchListStatus.js";
 import { shouldWriteWorkflowActivity } from "../api-lib/punchListWorkflow.js";
 import { requiresFieldResolutionReview } from "../api-lib/resolutionReviewPolicy.js";
+import { drawIndexFlagIcon, drawPendingReviewIcon, drawCompleteCheckIcon } from "../api-lib/reportStatusIcons.js";
 import { buildNotesReport, reportRowKey, filteredReportRows, notesCoverShot } from "../api-lib/notesReport.js";
 import { filterPhotoNotes, latestDetailRows, photoNoteOptions } from "../api-lib/photoNotes.js";
 import { mapWithConcurrency } from "../api-lib/mapWithConcurrency.js";
@@ -3791,25 +3792,6 @@ function drawCaptionFlagIcon(doc, x, y, color = '#dc2626') {
   doc.restore();
 }
 
-function drawIndexFlagIcon(doc, x, y, color = '#dc2626') {
-  const scale = 0.46;
-  doc.save();
-  doc.translate(x - 2.2, y - 3.9).scale(scale);
-  doc
-    .path("M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6z")
-    .fillColor(color)
-    .fill();
-  doc.restore();
-}
-
-function drawPendingReviewIcon(doc, x, y, color = '#6d28d9') {
-  doc.save();
-  doc.lineWidth(1.6).strokeColor(color);
-  doc.circle(x + 3, y + 2, 3).stroke();
-  doc.moveTo(x + 5.3, y + 4.3).lineTo(x + 8.5, y + 7.5).stroke();
-  doc.restore();
-}
-
 function drawPriorityCaptionLine(doc, row, x, y, width) {
   const priorityKey = normalizedPriority(row.priority);
   const priority = titleCaseWords(priorityKey);
@@ -4291,14 +4273,6 @@ function drawCompletePhoto(doc, source, buffer, x, placeholder, borderColor) {
   doc.font('Helvetica').fontSize(11).fillColor('#64748b').text(source ? 'Photo unavailable' : placeholder, x + 12, 338, { width: 231, height: 44, align: 'center' });
   doc.restore();
   return { x, y: 180, width: 255, height: 340 };
-}
-
-function drawCompleteCheckIcon(doc, x, y, color) {
-  doc.save();
-  doc.translate(x - 2.6, y - 3.3).scale(0.55);
-  doc.path('M5.2 12.6 L9.4 16.8 L18.8 7.2')
-    .lineWidth(3.2).lineCap('round').lineJoin('round').strokeColor(color).stroke();
-  doc.restore();
 }
 
 function drawCompletePhotoCaption(doc, row, source, x, original, frame) {
