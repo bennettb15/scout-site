@@ -52,6 +52,9 @@ test("portal handler scopes Guided writes by property, report, author and prior 
   const flagged = { ...photo, id: id(21), issue_id: issueId, is_flagged: true, is_guided: false,
     storage_path: photo.storage_path.replace(shotId, id(21)), issue_status: "active" };
   const activity = [];
+  const reportPackage = { id: id(7), session_id: id(5), property_id: propertyId, org_id: orgId,
+    session_completed_at: "2026-12-15T12:00:00Z" };
+  const currentIssue = { issueID: issueId, currentReason: "Original issue", issueStatus: "pending_review" };
   let ready = true;
   const notes = [];
   const image = await sharp({ create: { width: 36, height: 20, channels: 3, background: "white" } }).jpeg().toBuffer();
@@ -76,8 +79,19 @@ test("portal handler scopes Guided writes by property, report, author and prior 
     if (table === "org_memberships") return json([{ org_id: orgId, role: "field", access_scope: "property" }]);
     if (table === "property_access_grants") return json([{ org_id: orgId, property_id: propertyId }]);
     if (table === "properties") return json([{ id: propertyId, org_id: orgId }]);
-    if (table === "report_packages") return json(ready ? [{ id: id(7), session_id: id(5), property_id: propertyId, org_id: orgId }] : []);
+    if (table === "report_packages") return json(ready ? [reportPackage] : []);
+    if (table === "session_snapshots") return json([{ ...reportPackage, id: reportPackage.snapshot_id,
+      snapshot_kind: "completed", session_status: "completed", is_sealed: true,
+      payload_storage_bucket: "snapshots", payload_storage_path: "visit.json" }]);
+    if (table === "visit.json") return json({
+      orgId, propertyId, sessionId: id(5), rawSessionJSON: {
+        issues: [currentIssue, { issueID: id(91), currentReason: "Unrelated reason" }],
+        shots: [{ shotID: flagged.id, issueID: issueId, isFlagged: true, captureKind: "resolved_capture",
+          issueStatus: "pending_review", reason: "Original issue" }],
+      },
+    });
     if (table === "observations") return json([issue]);
+    if (table === "observation_updates") return json([]);
     if (table === "shots") return json([photo, flagged]);
     if (table === "punchlist_activity") {
       if (init.method === "POST") {
@@ -182,6 +196,24 @@ test("portal handler scopes Guided writes by property, report, author and prior 
   unavailable = false;
   notes[0].note = "Edited while selecting";
   assert.equal((await generate(keys)).code, 409);
+
+  // Pending photos may have a newer reason than both the original
+  // observation and the description saved in the report snapshot.
+  reportPackage.snapshot_id = id(90);
+  issue.title = issue.detail = currentIssue.currentReason;
+  flagged.capture_kind = "resolved_capture";
+  flagged.issue_status = "pending_review";
+  flagged.reason = "Window latch repaired";
+  const pendingRows = (await run("GET")).data.rows;
+  const pending = pendingRows.find((row) => row.shotId === flagged.id);
+  assert.equal(pending.status, "pending_review");
+  assert.equal(pending.flagReason, flagged.reason);
+  assert.equal(pending.notes.length, 2);
+  assert.ok(pending.photo);
+  const pendingKeys = pendingRows.map((row) => row.reportKey);
+  assert.equal((await generate(pendingKeys)).code, 200);
+  flagged.reason = "Latch and hinge repaired";
+  assert.equal((await generate(pendingKeys)).code, 409);
 });
 
 test("most recent detail photo carries all older notes without moving their edit targets", () => {
@@ -253,7 +285,7 @@ test("elevation and shot detail use the full property and combine with statuses 
 });
 
 
-test("only the latest problem description follows an issue, separate from completion comments and notes", () => {
+test("latest photo reason follows the issue, including field resolutions, separately from review comments", () => {
   const issueId = id(52);
   const issue = { id: "issue", issueId, shotId: id(53), capturedAt: "2026-12-14", activity: [],
     observationReason: "Older wording" };
@@ -266,7 +298,10 @@ test("only the latest problem description follows an issue, separate from comple
   ];
   for (const status of ["active", "pending_review", "resolved"]) {
     const rows = photoNoteRows([{ ...issue, status }], photos, [], {});
-    assert.equal(rows[0].flagReason, "Loose trim");
+    assert.equal(rows[0].flagReason, "Repaired");
+    const blank = [{ ...photos[0], reason: "  " }, ...photos.slice(1)];
+    const fallback = photoNoteRows([{ ...issue, status }], blank, [], {});
+    assert.equal(fallback[0].flagReason, "Loose trim");
     assert.deepEqual(filterPhotoNotes(rows, { onlyNotes: true }), []);
   }
 });
@@ -295,4 +330,25 @@ test("a later property report retires resolved details without a retake and pres
   assert.equal(rows[0].flagReason, undefined);
   assert.deepEqual(rows[0].notes.map((n) => n.note), ["Repaired", "First visit"]);
   assert.deepEqual(filterPhotoNotes(rows, { status: "resolved" }), []);
+});
+
+test("all pending photos use their own reasons when the original observation still has the old wording", () => {
+  const issues = [], photos = [];
+  for (let i = 0; i < 10; i++) {
+    const issueId = id(100 + i), shotId = id(200 + i);
+    const original = { id: id(300 + i), issue_id: issueId, capture_kind: "follow_up_capture",
+      is_flagged: true, reason: "Original " + i, captured_at: "2026-11-04T11:00:00Z" };
+    const current = { ...original, id: shotId, capture_kind: "resolved_capture", issue_status: "pending_review",
+      captured_at: "2026-11-04T13:00:00Z", reason: "Latest " + i };
+    photos.push(current, original, { ...current, id: id(400 + i), lifecycle_state: "superseded",
+      reason: "Replaced", captured_at: "2026-11-04T14:00:00Z" });
+    issues.push({ id: "issue-" + i, issueId, shotId, status: "pending_review", observationReason: original.reason,
+      activity: [{ id: id(500 + i), activityType: "completion_submitted", note: "Review comment" }] });
+  }
+  const rows = photoNoteRows(issues, photos, [], {});
+  assert.equal(rows.length, 10);
+  for (const row of rows) {
+    assert.equal(row.flagReason, "Latest " + row.id.split("-")[1]);
+    assert.equal(row.notes[0].note, "Review comment");
+  }
 });

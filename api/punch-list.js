@@ -420,6 +420,7 @@ function toProperty(row) {
     orgId: row.org_id,
     name: row.name,
     addressLine1: row.address_line1,
+    addressLine2: row.address_line2,
     city: row.city,
     state: row.state,
     postalCode: row.postal_code,
@@ -3229,8 +3230,7 @@ async function loadPunchListRows(auth, scope, { maxPreviewUrls = MAX_PREVIEW_URL
       previewUrl: await previewForShot(shot),
     });
     if (forNotes) {
-      // Neither workflow updates nor completion comments describe the initial problem.
-      row.observationReason = compactText(observation.detail) || compactText(observation.title);
+      row.observationReason = compactText(observation.title) || compactText(observation.detail);
       if (row.status === "resolved") {
         row.resolvedAt = operationalState?.status === "resolved"
           ? operationalState.activity?.created_at || observation.resolved_at
@@ -3482,7 +3482,7 @@ function propertyAddress(row) {
   const property = row?.property;
   if (!property) return "";
   const cityState = [property.city, property.state].filter(Boolean).join(", ");
-  return [property.addressLine1, cityState, property.postalCode].filter(Boolean).join(" ");
+  return [property.addressLine1, property.addressLine2, cityState, property.postalCode].filter(Boolean).join(" ");
 }
 
 function locationCode(row) {
@@ -4526,7 +4526,7 @@ async function handleFilters(req, res, timing) {
       loadUserPortalPropertyAccess(service, auth.user),
       loadOrgFilterRows(service),
       service.from("properties")
-        .select("id,org_id,name,address_line1,city,state,postal_code")
+        .select("id,org_id,name,address_line1,address_line2,city,state,postal_code")
         .is("deleted_at", null)
         .order("name", { ascending: true }),
       loadTradeOptions(),
@@ -4573,21 +4573,29 @@ export function isGuidedNotePhoto(shot, includeHistory = false) {
 function latestIssueReasons(photos) {
   const byIssue = new Map();
   const byShot = new Map();
+  const time = (value) => Date.parse(value) || 0;
+  const compare = (a, b) =>
+    time(a.captured_at || a.created_at) - time(b.captured_at || b.created_at) ||
+    time(a.created_at) - time(b.created_at);
   for (const shot of photos) {
-    const reason = compactText(shot.reason);
-    if (!reason || shot.deleted_at || shot.hidden_from_gallery || !isFlaggedShot(shot) ||
-        isCompletionCapture(shot) || shot.capture_kind === "reference") continue;
-    byShot.set(shot.id, reason);
+    // A field resolution is a fresh photo with its own reason, even while
+    // pending review. Portal review comments live in activity, not shots.
+    if (!compactText(shot.reason) || shot.deleted_at || shot.hidden_from_gallery ||
+        (shot.lifecycle_state && shot.lifecycle_state !== "active") ||
+        !isFlaggedShot(shot) || shot.capture_kind === "reference") continue;
+    byShot.set(shot.id, shot);
     const key = keyValue(shot.issue_id);
     if (!key) continue;
-    const at = Date.parse(shot.captured_at || shot.created_at) || 0;
     const previous = byIssue.get(key);
-    if (!previous || at > previous.at || (at === previous.at && shot.id > previous.id)) {
-      byIssue.set(key, { at, reason, id: shot.id });
-    }
+    if (!previous || compare(shot, previous) > 0 ||
+        (compare(shot, previous) === 0 && shot.id > previous.id)) byIssue.set(key, shot);
   }
-  return (row) => byIssue.get(keyValue(row.issueId || row.observationId))?.reason ||
-    byShot.get(row.shotId) || row.observationReason || null;
+  return (row) => {
+    const current = byShot.get(row.shotId);
+    const latest = byIssue.get(keyValue(row.issueId || row.observationId));
+    const source = current && (!latest || compare(current, latest) >= 0) ? current : latest;
+    return compactText(source?.reason) || row.observationReason || null;
+  };
 }
 
 // Only a later ready session retires a resolution. A portal approval can
@@ -4712,7 +4720,7 @@ async function handlePhotoNotes(req, res) {
     const access = await loadUserPortalPropertyAccess(service, auth.user);
     if (!access.canAccessProperty(orgId, propertyId)) return sendJson(res, 403, { error: "Property unavailable." });
     const { data: property, error } = await service.from("properties")
-      .select(report ? "id,org_id,name,address_line1,city,state,postal_code" : "id")
+      .select(report ? "id,org_id,name,address_line1,address_line2,city,state,postal_code" : "id")
       .eq("org_id", orgId).eq("id", propertyId).is("deleted_at", null).maybeSingle();
     if (error) throw error;
     if (!property) return sendJson(res, 404, { error: "Property unavailable." });

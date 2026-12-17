@@ -37,6 +37,7 @@
     --color-blue-50: oklch(97% 0.014 254.604);
     --color-blue-100: oklch(93.2% 0.032 255.585);
     --color-blue-200: oklch(88.2% 0.059 254.128);
+    --color-blue-600: oklch(54.6% 0.245 262.881);
     --color-blue-700: oklch(48.8% 0.243 264.376);
     --color-blue-800: oklch(42.4% 0.199 265.638);
     --color-violet-50: oklch(96.9% 0.016 293.756);
@@ -253,6 +254,9 @@
   }
 }
 @layer utilities {
+  .pointer-events-none {
+    pointer-events: none;
+  }
   .invisible {
     visibility: hidden;
   }
@@ -323,6 +327,9 @@
   }
   .right-1\.5 {
     right: calc(var(--spacing) * 1.5);
+  }
+  .right-2 {
+    right: calc(var(--spacing) * 2);
   }
   .right-3 {
     right: calc(var(--spacing) * 3);
@@ -504,6 +511,10 @@
   .size-4 {
     width: calc(var(--spacing) * 4);
     height: calc(var(--spacing) * 4);
+  }
+  .size-full {
+    width: 100%;
+    height: 100%;
   }
   .h-3 {
     height: calc(var(--spacing) * 3);
@@ -1334,6 +1345,9 @@
   .pr-8 {
     padding-right: calc(var(--spacing) * 8);
   }
+  .pr-9 {
+    padding-right: calc(var(--spacing) * 9);
+  }
   .pr-12 {
     padding-right: calc(var(--spacing) * 12);
   }
@@ -1672,6 +1686,9 @@
   .accent-\[var\(--brand\)\] {
     accent-color: var(--brand);
   }
+  .opacity-0 {
+    opacity: 0%;
+  }
   .opacity-60 {
     opacity: 60%;
   }
@@ -1789,6 +1806,17 @@
   .group-open\:rotate-180 {
     &:is(:where(.group):is([open], :popover-open, :open) *) {
       rotate: 180deg;
+    }
+  }
+  .peer-focus-visible\:ring-2 {
+    &:is(:where(.peer):focus-visible ~ *) {
+      --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    }
+  }
+  .peer-focus-visible\:ring-blue-600 {
+    &:is(:where(.peer):focus-visible ~ *) {
+      --tw-ring-color: var(--color-blue-600);
     }
   }
   .file\:border-0 {
@@ -2451,6 +2479,11 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
+  .sm\:grid-cols-\[minmax\(0\,1fr\)_minmax\(0\,2fr\)\] {
+    @media (width >= 40rem) {
+      grid-template-columns: minmax(0,1fr) minmax(0,2fr);
+    }
+  }
   .sm\:grid-cols-\[minmax\(13rem\,30\%\)_minmax\(0\,1fr\)\] {
     @media (width >= 40rem) {
       grid-template-columns: minmax(13rem,30%) minmax(0,1fr);
@@ -2755,6 +2788,11 @@
   .lg\:grid-cols-\[17rem_minmax\(0\,1fr\)\] {
     @media (width >= 64rem) {
       grid-template-columns: 17rem minmax(0,1fr);
+    }
+  }
+  .lg\:grid-cols-\[23\.625rem_minmax\(0\,1fr\)\] {
+    @media (width >= 64rem) {
+      grid-template-columns: 23.625rem minmax(0,1fr);
     }
   }
   .lg\:flex-nowrap {

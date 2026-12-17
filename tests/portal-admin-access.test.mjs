@@ -889,6 +889,11 @@ test("property scope summaries are readable", () => {
 
 test("property label formatter separates name from full address", () => {
   assert.equal(
+    formatPortalPropertyLabel({ name: "West", addressLine1: "10 High St", addressLine2: "Unit 7",
+      city: "Lancaster", state: "OH", postalCode: "43130" }),
+    "West - 10 High St, Unit 7, Lancaster, OH 43130"
+  );
+  assert.equal(
     formatPortalPropertyLabel({
       name: "Rental Unit 1",
       addressLine1: "123 Main St",

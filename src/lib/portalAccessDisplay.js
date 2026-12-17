@@ -6,12 +6,13 @@ export function formatPortalPropertyLocation(property = {}) {
   const address = normalizeDisplayText(
     property.addressLine1 || property.address_line1 || property.address
   );
+  const unit = normalizeDisplayText(property.addressLine2 || property.address_line2);
   const city = normalizeDisplayText(property.city);
   const state = normalizeDisplayText(property.state);
   const postalCode = normalizeDisplayText(property.postalCode || property.postal_code);
   const cityState = [city, state].filter(Boolean).join(", ");
   const cityStatePostal = [cityState, postalCode].filter(Boolean).join(" ");
-  return [address, cityStatePostal].filter(Boolean).join(", ");
+  return [address, unit, cityStatePostal].filter(Boolean).join(", ");
 }
 
 export function formatPortalPropertyLabel(property = {}) {

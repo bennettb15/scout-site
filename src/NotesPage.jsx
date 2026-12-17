@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
-import { Pencil, Plus, RefreshCw } from "lucide-react";
+import { ChevronDown, Pencil, Plus, RefreshCw } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
+import { formatPortalPropertyLabel } from "./lib/portalAccessDisplay";
 import { readPortalContext, selectPortalOrganizationId, writePortalContext } from "./lib/portalContext";
 import PortalNavigation from "./components/PortalNavigation";
 import { FlagReason, PhotoStatusBadge, PhotoViewer } from "./components/PhotoViewer";
@@ -271,7 +272,7 @@ function NotesWorkspace({ session }) {
     writePortalContext(session, { orgId: nextOrg, propertyId: nextProperty });
   }
   return <>
-    <div className="grid max-w-3xl gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:grid-cols-[23.625rem_minmax(0,1fr)]">
       <label className="min-w-0 text-sm font-medium">Organization
         <select value={orgId} className={field} onChange={(event) => {
           const nextOrg = event.target.value;
@@ -282,13 +283,19 @@ function NotesWorkspace({ session }) {
         </select>
       </label>
       <label className="min-w-0 text-sm font-medium">Property
-        <select value={selected} className={field} disabled={!properties.length}
-          onChange={(event) => selectScope(orgId, event.target.value)}>
-          {!properties.length && <option value="">No properties available</option>}
-          {properties.map((p) => <option key={p.id} value={p.id}>
-            {[p.name || p.addressLine1, p.city].filter(Boolean).join(" · ")}
-          </option>)}
-        </select>
+        <span className="relative block">
+          <span aria-hidden="true" className={field + " break-words pr-9"}>
+            {property ? formatPortalPropertyLabel(property) : "No properties available"}
+            <ChevronDown className="absolute right-2 top-1/2 size-4 -translate-y-1/2" />
+          </span>
+          <select value={selected} disabled={!properties.length}
+            className="peer absolute inset-0 size-full cursor-pointer opacity-0"
+            onChange={(event) => selectScope(orgId, event.target.value)}>
+            {!properties.length && <option value="">No properties available</option>}
+            {properties.map((p) => <option key={p.id} value={p.id}>{formatPortalPropertyLabel(p)}</option>)}
+          </select>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-lg peer-focus-visible:ring-2 peer-focus-visible:ring-blue-600" />
+        </span>
       </label>
     </div>
     {property && <PropertyNotes key={orgId + ":" + selected} session={session} property={property}
