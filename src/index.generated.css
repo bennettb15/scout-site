@@ -818,6 +818,9 @@
   .grid-cols-\[2\.75rem_minmax\(0\,1fr\)\] {
     grid-template-columns: 2.75rem minmax(0,1fr);
   }
+  .grid-cols-\[minmax\(0\,1fr\)_auto\] {
+    grid-template-columns: minmax(0,1fr) auto;
+  }
   .flex-col {
     flex-direction: column;
   }
@@ -2308,6 +2311,13 @@
       height: calc(var(--spacing) * 6);
     }
   }
+  .max-sm\:first\:col-span-2 {
+    @media (width < 40rem) {
+      &:first-child {
+        grid-column: span 2 / span 2;
+      }
+    }
+  }
   .sm\:sticky {
     @media (width >= 40rem) {
       position: sticky;
@@ -2406,6 +2416,11 @@
   .sm\:grid-cols-\[minmax\(190px\,220px\)_minmax\(0\,1fr\)_auto\] {
     @media (width >= 40rem) {
       grid-template-columns: minmax(190px,220px) minmax(0,1fr) auto;
+    }
+  }
+  .sm\:grid-cols-\[repeat\(2\,minmax\(0\,23\.625rem\)\)_max-content\] {
+    @media (width >= 40rem) {
+      grid-template-columns: repeat(2,minmax(0,23.625rem)) max-content;
     }
   }
   .sm\:flex-row {

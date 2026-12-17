@@ -105,6 +105,7 @@ function NoteRow({ row, url, session, onSaved, onPreview }) {
           </div>
         </div>
         {editing && !editing.id && <div className="pt-3">{editor}</div>}
+        {!editing && row.notes.length === 0 && <p className="pt-4 text-sm text-slate-500">No notes yet</p>}
         {row.notes.map((note) => (
           <div className="border-b py-3 last:border-0 last:pb-0" key={note.kind + ":" + note.id}>
             <div className="mb-1 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-500">
@@ -142,7 +143,7 @@ function PhotoRows({ rows, session, url, reload }) {
 
 function DetailFilter({ label, all, options = [], value, onChange }) {
   return (
-    <label className="min-w-0 text-sm font-medium">{label}
+    <label className="min-w-0 text-sm font-medium max-sm:first:col-span-2">{label}
       <select className={field} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{all}</option>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -193,15 +194,15 @@ function PropertyNotes({ session, property }) {
           </button>
         ))}
       </div>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={annotated}
-        onChange={(e) => { setAnnotated(e.target.checked); setOffset(0); }} /> With notes only</label>
       <button className={button + " ml-auto"} onClick={reload}><RefreshCw className="h-4 w-4" />Refresh</button>
     </div>
-    <div className="mb-5 grid max-w-3xl grid-cols-2 gap-3">
+    <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 sm:grid-cols-[repeat(2,minmax(0,23.625rem))_max-content]">
       <DetailFilter label="Elevation" all="All elevations" options={result?.page?.options?.elevations}
         value={elevation} onChange={(value) => { setElevation(value); setOffset(0); }} />
       <DetailFilter label="Shot detail" all="All details" options={result?.page?.options?.details}
         value={detail} onChange={(value) => { setDetail(value); setOffset(0); }} />
+      <label className="flex min-h-10 cursor-pointer items-center gap-2 whitespace-nowrap text-sm"><input type="checkbox" checked={annotated}
+        onChange={(e) => { setAnnotated(e.target.checked); setOffset(0); }} /> With notes only</label>
     </div>
     {error ? <p role="alert" className="text-red-700">{error}</p> : !page ? <p role="status">Loading photos and notes…</p> :
       <>
