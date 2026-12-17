@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { usePortalTab } from "./lib/usePortalTab";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Mail, Pencil, Phone, RefreshCw, UserFilled } from "lucide-react";
-import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
+import { supabase } from "./lib/supabaseClient";
 import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import {
   changedClientProperties,
@@ -247,14 +248,13 @@ function MobileClientRow({ property, session, draft, saving, onDraftChange, onSa
 }
 
 export default function ClientDetailsPage() {
-  const [session, setSession] = useState(null);
-  const [authLoading, setAuthLoading] = useState(Boolean(hasSupabaseConfig && supabase));
-  const [canOpenAdmin, setCanOpenAdmin] = useState(false);
+  const { session, canOpenAdmin, reads, revision, invalidate, refresh } = usePortalTab();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [orgs, setOrgs] = useState([]);
   const [orgId, setOrgId] = useState("");
+  const saveVersion = useRef(0);
   const [properties, setProperties] = useState([]);
   const [drafts, setDrafts] = useState({});
   const [loading, setLoading] = useState(false);
@@ -266,52 +266,17 @@ export default function ClientDetailsPage() {
   const [nameSaveNotice, setNameSaveNotice] = useState(null);
 
   useEffect(() => {
-    document.title = "Client Details | SCOUT";
-    document.documentElement.style.setProperty("--brand", BRAND_NAVY);
-    if (!hasSupabaseConfig || !supabase) {
-      return undefined;
-    }
-    let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session || null);
-      setAuthLoading(false);
-    });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (active) setSession(nextSession || null);
-    });
-    return () => { active = false; subscription?.unsubscribe(); };
-  }, []);
-
-  useEffect(() => {
-    if (!session?.access_token) {
-      setCanOpenAdmin(false);
-      return undefined;
-    }
-    let active = true;
-    fetch("/api/admin/me", {
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    }).then(async (response) => {
-      const body = await response.json().catch(() => ({}));
-      if (active) setCanOpenAdmin(response.ok && body.isAdmin === true);
-    }).catch(() => {
-      if (active) setCanOpenAdmin(false);
-    });
-    return () => { active = false; };
-  }, [session?.access_token]);
-
-  useEffect(() => {
     if (!session?.access_token) {
       return undefined;
     }
     let active = true;
     Promise.resolve().then(() => {
       if (active) {
-        setLoading(true);
+        if (!revision) setLoading(true);
         setError("");
       }
     });
-    fetch("/api/report-orgs", { headers: { Authorization: `Bearer ${session.access_token}` } })
+    reads.read("/api/report-orgs")
       .then(async (response) => {
         const body = await response.json().catch(() => ({}));
         if (!response.ok || !Array.isArray(body.orgs)) throw new Error(body.error || "Unable to load organizations.");
@@ -323,25 +288,26 @@ export default function ClientDetailsPage() {
         const savedOrgId = readPortalContext(session).orgId;
         const nextOrgId = rows.find((row) => row.id === savedOrgId)?.id || rows[0]?.id || "";
         setOrgId(nextOrgId);
-        if (nextOrgId && nextOrgId !== savedOrgId) {
+        if (nextOrgId && nextOrgId !== savedOrgId && location.pathname.startsWith("/clients")) {
           writePortalContext(session, { orgId: nextOrgId, propertyId: "all" });
         }
       })
-      .catch((loadError) => { if (active) setError(loadError.message); })
+      .catch((loadError) => { if (active) { setProperties([]); setError(loadError.message); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [session]);
+  }, [session, reads, revision]);
 
   useEffect(() => {
     if (!session?.access_token || !orgId) return undefined;
     let active = true;
     Promise.resolve().then(() => {
       if (active) {
-        setLoading(true);
+        if (!revision) setLoading(true);
         setError("");
-        setProperties([]);
+        setProperties((old) => old.filter((property) => property.orgId === orgId));
       }
     });
+    const version = saveVersion.current;
     fetch(`/api/client-details?orgId=${encodeURIComponent(orgId)}`, {
       headers: { Authorization: `Bearer ${session.access_token}` },
     })
@@ -350,20 +316,21 @@ export default function ClientDetailsPage() {
         if (!response.ok || !Array.isArray(body.properties)) throw new Error(body.error || "Unable to load client details.");
         return body.properties;
       })
-      .then((rows) => { if (active) setProperties(rows); })
-      .catch((loadError) => { if (active) setError(loadError.message); })
+      .then((rows) => { if (active && version === saveVersion.current) setProperties(rows); })
+      .catch((loadError) => { if (active) { setProperties([]); setError(loadError.message); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [session, orgId]);
+  }, [session, orgId, revision]);
 
   const shownProperties = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return properties;
-    return properties.filter((property) =>
+    const scoped = properties.filter((property) => property.orgId === orgId);
+    if (!term) return scoped;
+    return scoped.filter((property) =>
       [property.clientName, property.propertyName, propertyAddress(property), property.clientEmail, property.clientPhone]
         .some((value) => String(value || "").toLowerCase().includes(term))
     );
-  }, [properties, search]);
+  }, [orgId, properties, search]);
 
   const changedProperties = useMemo(
     () => changedClientProperties(properties, drafts),
@@ -388,7 +355,7 @@ export default function ClientDetailsPage() {
   function handleDraftChange(property, field, value) {
     setDrafts((current) => ({
       ...current,
-      [property.id]: { ...contactDraftForProperty(property, current), [field]: value },
+      [property.id]: { revision: property.revision, ...contactDraftForProperty(property, current), [field]: value },
     }));
     setSaveStatus("");
     setSaveError("");
@@ -402,13 +369,15 @@ export default function ClientDetailsPage() {
     setSaveError("");
     setNameSaveNotice({ id: property.id, message: "Saving name…", error: false });
     try {
-      const updated = await saveClientNameChange({ property, clientName, accessToken: session.access_token });
+      const updated = await saveClientNameChange({ property: { ...property, revision: drafts[property.id]?.revision ?? property.revision }, clientName, accessToken: session.access_token });
+      saveVersion.current += 1;
+      invalidate("/reports", "/gallery", "/punch-list", "/notes");
       setProperties((current) => current.map((item) => item.id === updated.id ? updated : item));
       setDrafts((current) => {
         const existing = current[updated.id];
         if (!existing) return current;
         const next = { ...current };
-        const nextDraft = { ...existing, clientName: updated.clientName || "" };
+        const nextDraft = { ...existing, revision: updated.revision, clientName: updated.clientName || "" };
         if (changedClientProperties([updated], { [updated.id]: nextDraft }).length) next[updated.id] = nextDraft;
         else delete next[updated.id];
         return next;
@@ -432,11 +401,13 @@ export default function ClientDetailsPage() {
     setNameSaveNotice(null);
     try {
       const { saved, failed } = await saveClientContactChanges({
-        properties,
+        properties: properties.map((property) => ({ ...property, revision: drafts[property.id]?.revision ?? property.revision })),
         drafts,
         accessToken: session.access_token,
       });
       if (saved.length) {
+        saveVersion.current += 1;
+        invalidate("/reports", "/gallery", "/punch-list", "/notes");
         const byId = new Map(saved.map((property) => [property.id, property]));
         setProperties((current) => current.map((property) => byId.get(property.id) || property));
         setDrafts((current) => {
@@ -505,8 +476,7 @@ export default function ClientDetailsPage() {
             </div>
           )}
         </div>
-        {authLoading && <p className="text-sm text-foreground/65">Checking your session…</p>}
-        {!authLoading && !session && (
+        {!session && (
           <form onSubmit={handleSignIn} className="grid max-w-md gap-4 rounded-xl border border-border bg-background p-6 shadow-sm">
             <p className="text-sm text-foreground/65">Sign in to see the clients for your organization.</p>
             <label className="grid gap-1 text-sm font-medium">Email<input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-11 rounded-lg border border-input px-3 text-base" /></label>
@@ -528,7 +498,12 @@ export default function ClientDetailsPage() {
               <label className="grid min-w-0 gap-1 text-xs font-semibold text-foreground/60">Search
                 <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Client, property, address, email, phone" className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base text-foreground sm:h-9 sm:text-sm" />
               </label>
-              <span className="hidden justify-self-end text-xs tabular-nums text-foreground/50 sm:block sm:pb-2">{shownProperties.length} {shownProperties.length === 1 ? "row" : "rows"}</span>
+              <div className="flex items-center justify-end gap-3">
+                <span className="text-xs tabular-nums text-foreground/60">{shownProperties.length} {shownProperties.length === 1 ? "row" : "rows"}</span>
+                <button className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50" onClick={refresh} disabled={loading || saving}>
+                  <RefreshCw className="size-4" />Refresh
+                </button>
+              </div>
             </div>
             {error && <div role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
             {saveError && <div role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{saveError}</div>}

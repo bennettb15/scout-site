@@ -1,14 +1,11 @@
+import { portalPath } from "./lib/portalTabs";
 import { lazy, Suspense } from "react";
 
 const ScoutMarketingSite = lazy(() => import("./ScoutMarketingSite"));
 const ScoutCaptureTutorialsPage = lazy(() => import("./ScoutCaptureTutorialsPage"));
 const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 const VerifiedEmailPage = lazy(() => import("./VerifiedEmailPage"));
-const ScoutReportsPortalPage = lazy(() => import("./ScoutReportsPortalPage"));
-const NotesPage = lazy(() => import("./NotesPage"));
-const GalleryPage = lazy(() => import("./GalleryPage"));
-const ClientDetailsPage = lazy(() => import("./ClientDetailsPage"));
-const ScoutPunchListPage = lazy(() => import("./ScoutPunchListPage"));
+const PortalTabs = lazy(() => import("./PortalTabs"));
 const AdminWorkspace = lazy(() => import("./AdminWorkspace"));
 const ForgotPasswordPage = lazy(() => import("./ForgotPasswordPage"));
 const AccountPage = lazy(() => import("./AccountPage"));
@@ -35,18 +32,10 @@ export default function App() {
     Page = ServiceTermsPage;
   } else if (pathname === "/terms/software") {
     Page = SoftwareTermsPage;
-  } else if (pathname === "/reports") {
-    Page = ScoutReportsPortalPage;
+  } else if (portalPath(pathname)) {
+    Page = PortalTabs;
   } else if (pathname === "/help/scout-capture-tutorials") {
     Page = ScoutCaptureTutorialsPage;
-  } else if (pathname === "/notes") {
-    Page = NotesPage;
-  } else if (pathname === "/gallery") {
-    Page = GalleryPage;
-  } else if (pathname === "/clients") {
-    Page = ClientDetailsPage;
-  } else if (pathname === "/punch-list") {
-    Page = ScoutPunchListPage;
   } else if (pathname === "/admin/portal-access" || pathname === "/admin/customers" || pathname === "/admin/draft-locks") {
     Page = AdminWorkspace;
   }

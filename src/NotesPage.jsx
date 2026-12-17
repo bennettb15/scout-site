@@ -1,3 +1,4 @@
+import { usePortalTab } from "./lib/usePortalTab";
 import { memo, useCallback, useEffect, useId, useState } from "react";
 import { ChevronDown, Pencil, Plus, RefreshCw } from "lucide-react";
 import { filterPhotoNotes } from "../api-lib/photoNotes.js";
@@ -171,7 +172,7 @@ function PropertyNotes({ session, property, orgName }) {
     });
   }
   const [annotated, setAnnotated] = useState(false);
-  const [refresh, setRefresh] = useState(0);
+  const { revision, refresh, invalidate } = usePortalTab();
   const [result, setResult] = useState(null);
   // Keep the unfiltered list in this property component only. Its key
   // changes on organization/property switches and it unmounts at sign-out.
@@ -183,7 +184,7 @@ function PropertyNotes({ session, property, orgName }) {
   const filters = { elevation, detail, status: statuses.join(",") };
   const visible = filterPhotoNotes(page?.rows || [], { ...filters, onlyNotes: annotated });
   const reportUrl = url + "&" + new URLSearchParams({ ...filters, annotated: annotated ? "1" : "0" });
-  const reload = useCallback(() => setRefresh((n) => n + 1), []);
+  const reload = useCallback(() => invalidate("/notes", "/punch-list"), [invalidate]);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -208,22 +209,7 @@ function PropertyNotes({ session, property, orgName }) {
     }
     load().catch((err) => { if (!controller.signal.aborted) setResult({ url, error: err.message }); });
     return () => controller.abort();
-  }, [session.access_token, url, refresh]);
-  // Signed photo URLs last ten minutes. Refresh quietly before expiry,
-  // and recheck after time away without tying network reads to filters.
-  useEffect(() => {
-    if (!page?.complete) return;
-    const loaded = Date.now();
-    function revalidate() {
-      if (!document.hidden && Date.now() - loaded >= 60_000) reload();
-    }
-    const timer = window.setTimeout(revalidate, 8 * 60_000);
-    document.addEventListener("visibilitychange", revalidate);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", revalidate);
-    };
-  }, [page, reload]);
+  }, [session.access_token, url, revision]);
   return <>
     <div className="my-5 flex flex-wrap items-center gap-3">
       <div role="group" aria-label="Photo filters" className="flex flex-wrap items-center gap-2">
@@ -236,7 +222,7 @@ function PropertyNotes({ session, property, orgName }) {
           </button>
         ))}
       </div>
-      <button className={button + " ml-auto"} onClick={reload}><RefreshCw className="h-4 w-4" />Refresh</button>
+      <button className={button + " ml-auto"} onClick={refresh}><RefreshCw className="h-4 w-4" />Refresh</button>
     </div>
     <div className="mb-5 grid gap-3 sm:grid-cols-[repeat(2,minmax(0,23.625rem))_minmax(max-content,1fr)] sm:gap-y-0">
       <DetailFilter label="Elevation" all="All elevations" options={page?.options?.elevations}
@@ -265,25 +251,34 @@ function PropertyNotes({ session, property, orgName }) {
 }
 
 function NotesWorkspace({ session }) {
+  const { reads, revision, refresh } = usePortalTab();
   const [filters, setFilters] = useState(null);
   const [orgId, setOrgId] = useState("");
   const [selected, setSelected] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     let current = true;
-    request("/api/punch-list?mode=filters", session.access_token).then(({ properties, orgs }) => {
+    reads.read("/api/punch-list?mode=filters").then(async (response) => {
+      if (!response.ok) throw new Error("Unable to load properties.");
+      return response.json();
+    }).then(({ properties, orgs }) => {
       if (!current) return;
+      setError("");
       const saved = readPortalContext(session);
       const savedProperty = properties.find((p) => p.id === saved.propertyId);
       const initialOrg = selectPortalOrganizationId(orgs, saved.orgId, savedProperty?.orgId);
       const available = properties.filter((p) => p.orgId === initialOrg);
       setFilters({ properties, orgs });
       setOrgId(initialOrg);
-      setSelected(available.find((p) => p.id === saved.propertyId)?.id || available[0]?.id || "");
+      const nextProperty = available.find((p) => p.id === saved.propertyId)?.id || available[0]?.id || "";
+      setSelected(nextProperty);
+      if (nextProperty && !saved.propertyId && location.pathname.startsWith("/notes")) {
+        writePortalContext(session, { orgId: initialOrg, propertyId: nextProperty });
+      }
     }).catch((err) => { if (current) setError(err.message); });
     return () => { current = false; };
-  }, [session]);
-  if (error) return <p role="alert">{error}</p>;
+  }, [session, reads, revision]);
+  if (error) return <p role="alert">{error} <button className={button} onClick={refresh}>Retry</button></p>;
   if (!filters) return <p role="status">Loading properties…</p>;
   if (!filters.orgs.length) return <p>No organizations available.</p>;
   const properties = filters.properties.filter((p) => p.orgId === orgId);
@@ -326,33 +321,20 @@ function NotesWorkspace({ session }) {
 }
 
 export default function NotesPage() {
-  const [session, setSession] = useState(supabase ? undefined : null);
-  const [adminId, setAdminId] = useState(null);
-  useEffect(() => {
-    document.title = "Notes | SCOUT";
-    if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((_, current) => setSession(current));
-    return () => data.subscription.unsubscribe();
-  }, []);
-  useEffect(() => {
-    let current = true;
-    if (session) request("/api/admin/me", session.access_token)
-      .then((data) => { if (current) setAdminId(data.isAdmin ? session.user.id : null); }).catch(() => {});
-    return () => { current = false; };
-  }, [session]);
+  const { session, canOpenAdmin } = usePortalTab();
   return <div className="min-h-screen bg-slate-50 text-[#1c2742]">
     <header className="border-b bg-white">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
         <a href="/"><img className="h-7 sm:h-10" src="/Scout Only Logo Navy Dark NEW.png" alt="SCOUT" /></a>
         <div className="flex items-center gap-2">
           <PortalNavigation active="notes" />
-          {session && <AccountMenu canOpenAdmin={adminId === session.user.id} onSignOut={() => supabase.auth.signOut()} />}
+          {session && <AccountMenu canOpenAdmin={canOpenAdmin} onSignOut={() => supabase.auth.signOut()} />}
         </div>
       </div>
     </header>
     <main className="mx-auto max-w-6xl px-4 py-8">
       <h1 className="mb-5 text-3xl font-semibold tracking-tight">Notes</h1>
-      {session === undefined ? "Loading…" : session ? <NotesWorkspace key={session.user.id} session={session} /> :
+      {session ? <NotesWorkspace key={session.user.id} session={session} /> :
         <a className={button} href="/reports">Sign in to view notes</a>}
     </main>
   </div>;

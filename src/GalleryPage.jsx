@@ -1,9 +1,10 @@
+import { usePortalTab } from "./lib/usePortalTab";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, SlidersHorizontal } from "lucide-react";
+import { Download, RefreshCw, SlidersHorizontal } from "lucide-react";
 import AccountMenu from "./components/AccountMenu";
 import PortalNavigation from "./components/PortalNavigation";
-import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
-import { readPortalContext } from "./lib/portalContext";
+import { supabase } from "./lib/supabaseClient";
+import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import { allDatePhotosSelected, filterGalleryPhotos, galleryDayKey, galleryPhotoStatus, gallerySessionDate, photoDateLabel, selectedGalleryPhotos, uniquePropertySessions, updateDatePhotoSelection } from "./lib/galleryData";
 import { PhotoStatusBadge, PhotoViewer } from "./components/PhotoViewer";
 
@@ -26,19 +27,18 @@ function photoLabel(photo) {
   return photo.displayName || "Property photo";
 }
 
-async function getJson(url, accessToken, signal) {
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-    signal,
-  });
+async function getJson(reads, url, signal) {
+  const response = await reads.read(url);
+  signal.throwIfAborted();
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || "Unable to load gallery data.");
   return body;
 }
 
 export default function GalleryPage() {
-  const [session, setSession] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const { session, canOpenAdmin, reads, revision, refresh } = usePortalTab();
+  const [requestedId] = useState(() => new URLSearchParams(window.location.search).get("propertyId"));
+  const lastScope = useRef("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -56,7 +56,6 @@ export default function GalleryPage() {
   const [selectedIds, setSelectedIds] = useState({});
   const [downloading, setDownloading] = useState(false);
   const [selectingDate, setSelectingDate] = useState("");
-  const [canOpenAdmin, setCanOpenAdmin] = useState(false);
   const [actionError, setActionError] = useState("");
   const [historyCapped, setHistoryCapped] = useState(false);
   const [visibleCount, setVisibleCount] = useState(INITIAL_SESSION_COUNT);
@@ -78,25 +77,6 @@ export default function GalleryPage() {
   }, []);
 
   useEffect(() => {
-    document.title = "Gallery | SCOUT";
-    document.documentElement.style.setProperty("--brand", "#1C2742");
-    if (!hasSupabaseConfig || !supabase) {
-      setAuthLoading(false);
-      return;
-    }
-    let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session || null);
-      setAuthLoading(false);
-    });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (active) setSession(nextSession || null);
-    });
-    return () => { active = false; subscription?.unsubscribe(); };
-  }, []);
-
-  useEffect(() => {
     if (!session?.access_token) {
       setOrgs([]);
       setOrgId("");
@@ -106,46 +86,31 @@ export default function GalleryPage() {
       return;
     }
     const controller = new AbortController();
-    setOrgsLoading(true);
+    if (!revision) setOrgsLoading(true);
     setOrgsError("");
-    getJson("/api/report-orgs", session.access_token, controller.signal)
+    getJson(reads, "/api/report-orgs", controller.signal)
       .then((body) => {
         if (controller.signal.aborted) return;
         if (!Array.isArray(body.orgs)) throw new Error("Unable to load properties.");
         setOrgs(body.orgs);
-        const requestedId = new URLSearchParams(window.location.search).get("propertyId");
+        const requested = location.pathname.startsWith("/gallery") ? new URLSearchParams(location.search).get("propertyId") : requestedId;
         const saved = readPortalContext(session);
-        const requestedOrg = body.orgs.find((org) => (org.properties || []).some((property) => property.id === requestedId));
+        const requestedOrg = body.orgs.find((org) => (org.properties || []).some((property) => property.id === requested));
         const savedOrg = body.orgs.find((org) => org.id === saved.orgId);
         const initialOrg = requestedOrg || savedOrg || (body.orgs.length === 1 ? body.orgs[0] : null);
-        const initialId = [requestedId, saved.propertyId].find((id) =>
+        const initialId = [requested, saved.propertyId].find((id) =>
           id && id !== "all" && (initialOrg?.properties || []).some((property) => property.id === id)
         );
         setOrgId(initialOrg?.id || "");
         setPropertyId(initialId || "");
+        if (requested && initialId === requested && location.pathname.startsWith("/gallery")) {
+          writePortalContext(session, { orgId: initialOrg.id, propertyId: initialId });
+        }
       })
-      .catch((error) => { if (error.name !== "AbortError") setOrgsError(error.message || "Unable to load properties."); })
+      .catch((error) => { if (error.name !== "AbortError") { setOrgs([]); setOrgsError(error.message || "Unable to load properties."); } })
       .finally(() => { if (!controller.signal.aborted) setOrgsLoading(false); });
     return () => controller.abort();
-  }, [session?.access_token]);
-
-  useEffect(() => {
-    if (!session?.access_token) {
-      setCanOpenAdmin(false);
-      return;
-    }
-    const controller = new AbortController();
-    getJson("/api/admin/me", session.access_token, controller.signal)
-      .then((body) => {
-        if (controller.signal.aborted) return;
-        setCanOpenAdmin(body.isAdmin === true);
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setCanOpenAdmin(false);
-      });
-    return () => controller.abort();
-  }, [session?.access_token]);
+  }, [session, reads, revision, requestedId]);
 
   const selectedOrg = orgs.find((org) => org.id === orgId) || null;
   const properties = useMemo(() => (selectedOrg?.properties || []).map((property) => ({
@@ -157,34 +122,41 @@ export default function GalleryPage() {
   useEffect(() => () => dateSelectionController.current?.abort(), [propertyId, session?.access_token]);
 
   useEffect(() => {
-    setPackages([]);
-    setPhotosByPackage({});
-    requestedPhotos.current.clear();
-    setPackagesError("");
-    setYear("all");
-    setPhotoStatus("all");
-    setQuery("");
-    setSelectedIds({});
-    setSelectingDate("");
-    setActionError("");
-    setHistoryCapped(false);
-    setVisibleCount(INITIAL_SESSION_COUNT);
-    setViewer(null);
-    if (!session?.access_token || !property) return;
+    const scope = JSON.stringify([property?.orgId, propertyId]);
+    const switched = lastScope.current !== scope;
+    lastScope.current = scope;
+    if (switched) {
+      setPackages([]);
+      setPhotosByPackage({});
+      requestedPhotos.current.clear();
+      setPackagesError("");
+      setYear("all");
+      setPhotoStatus("all");
+      setQuery("");
+      setSelectedIds({});
+      setSelectingDate("");
+      setActionError("");
+      setHistoryCapped(false);
+      setVisibleCount(INITIAL_SESSION_COUNT);
+      setViewer(null);
+    }
+    if (!session?.access_token || !property) { setPackagesLoading(false); return; }
     const controller = new AbortController();
-    setPackagesLoading(true);
+    if (switched) setPackagesLoading(true);
     const params = new URLSearchParams({ orgId: property.orgId, history: "all" });
-    getJson(`/api/report-packages?${params}`, session.access_token, controller.signal)
+    getJson(reads, `/api/report-packages?${params}`, controller.signal)
       .then((body) => {
         if (controller.signal.aborted) return;
         if (!Array.isArray(body.packages)) throw new Error("Unable to load gallery sessions.");
+        requestedPhotos.current.clear();
+        setPackagesError("");
         setHistoryCapped(body.packages.filter((item) => item.property?.id === property.id).length >= 50);
         setPackages(uniquePropertySessions(body.packages, property.id));
       })
-      .catch((error) => { if (error.name !== "AbortError") setPackagesError(error.message || "Unable to load gallery sessions."); })
+      .catch((error) => { if (error.name !== "AbortError") { setPackages([]); setPhotosByPackage({}); setPackagesError(error.message || "Unable to load gallery sessions."); } })
       .finally(() => { if (!controller.signal.aborted) setPackagesLoading(false); });
     return () => controller.abort();
-  }, [session?.access_token, propertyId, property?.orgId]);
+  }, [session?.access_token, propertyId, property?.orgId, reads, revision]);
 
   const propertyPackages = useMemo(() => packages.filter((item) => item.property?.id === propertyId), [packages, propertyId]);
   const years = useMemo(() => [...new Set(propertyPackages.map((item) => {
@@ -206,8 +178,8 @@ export default function GalleryPage() {
       if (requestedPhotos.current.has(item.id)) continue;
       requestedPhotos.current.add(item.id);
       pending.add(item.id);
-      setPhotosByPackage((current) => ({ ...current, [item.id]: { loading: true, photos: [], error: "" } }));
-      getJson(`/api/original-photos?packageId=${encodeURIComponent(item.id)}`, session.access_token, controller.signal)
+      setPhotosByPackage((current) => current[item.id]?.photos.length ? current : { ...current, [item.id]: { loading: true, photos: [], error: "" } });
+      getJson(reads, `/api/original-photos?packageId=${encodeURIComponent(item.id)}`, controller.signal)
         .then((body) => {
           pending.delete(item.id);
           if (controller.signal.aborted) return;
@@ -225,7 +197,7 @@ export default function GalleryPage() {
       controller.abort();
       for (const id of pending) requestedPhotos.current.delete(id);
     };
-  }, [session?.access_token, propertyId, visiblePackages]);
+  }, [session?.access_token, propertyId, visiblePackages, reads]);
 
   const groups = useMemo(() => {
     const result = [];
@@ -254,7 +226,7 @@ export default function GalleryPage() {
 
   function handleOrgChange(id) {
     setOrgId(id);
-    handlePropertyChange("");
+    handlePropertyChange("", id);
   }
 
   function togglePhotoSelection(packageId, photoId) {
@@ -290,7 +262,7 @@ export default function GalleryPage() {
           if (cached && !cached.loading && !cached.error && Array.isArray(cached.photos)) {
             return [item.id, cached.photos];
           }
-          const body = await getJson(`/api/original-photos?packageId=${encodeURIComponent(item.id)}`, session.access_token, controller.signal);
+          const body = await getJson(reads, `/api/original-photos?packageId=${encodeURIComponent(item.id)}`, controller.signal);
           if (!Array.isArray(body.photos)) throw new Error("Unable to load all photos for this date.");
           return [item.id, [...new Map(body.photos.map((photo) => [photo.id, photo])).values()]];
         }));
@@ -358,7 +330,8 @@ export default function GalleryPage() {
     }
   }
 
-  function handlePropertyChange(id) {
+  function handlePropertyChange(id, organization = orgId) {
+    writePortalContext(session, { orgId: organization, propertyId: id || "all" });
     setPropertyId(id);
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("propertyId", id);
@@ -382,12 +355,16 @@ export default function GalleryPage() {
       <main className="gallery-main">
         <div className="gallery-intro">
           <p className="gallery-eyebrow">Client Portal / Gallery</p>
-          <h1>Property gallery</h1>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1>Property gallery</h1>
+            {session && <button className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50" onClick={refresh} disabled={orgsLoading || packagesLoading}>
+              <RefreshCw className="size-4" />Refresh
+            </button>}
+          </div>
           <p>Explore the photo history for one property at a time.</p>
         </div>
 
-        {authLoading && <div className="gallery-panel">Checking session…</div>}
-        {!authLoading && !session && <form className="gallery-panel gallery-signin" onSubmit={handleSignIn}>
+        {!session && <form className="gallery-panel gallery-signin" onSubmit={handleSignIn}>
           <h2>Sign in to view your gallery</h2>
           <label>Email<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
           <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>

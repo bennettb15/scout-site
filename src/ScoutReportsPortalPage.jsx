@@ -1,3 +1,4 @@
+import { usePortalTab } from "./lib/usePortalTab";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
@@ -228,8 +229,14 @@ export default function ScoutReportsPortalPage() {
     () => new URLSearchParams(window.location.search).get("orgId") || "",
     []
   );
-  const [session, setSession] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const { session, canOpenAdmin, active, reads, refresh } = usePortalTab(() => {
+    if (!session) return;
+    loadOrgs(session, true);
+    if (selectedOrgId) loadReports(session, { orgId: selectedOrgId, history: dateFilter, force: true, quiet: true });
+    for (const pkg of packages) {
+      if (expandedPackageIds[pkg.id]) loadOriginalPhotos(pkg, true);
+    }
+  });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -254,44 +261,12 @@ export default function ScoutReportsPortalPage() {
   const [selectedPhotoIdsByPackageId, setSelectedPhotoIdsByPackageId] = useState({});
   const [flaggedOnlyByPackageId, setFlaggedOnlyByPackageId] = useState({});
   const [activePhotoViewer, setActivePhotoViewer] = useState(null);
-  const [canOpenAdmin, setCanOpenAdmin] = useState(false);
   const reportsRequestIdRef = useRef(0);
   const reportsCacheRef = useRef(new Map());
   const reportsPrefetchRef = useRef(new Map());
   const loadingReportsScopeKeyRef = useRef("");
   const orgsRequestIdRef = useRef(0);
   const reportsRetrySessionKeyRef = useRef("");
-
-  useEffect(() => {
-    document.title = BRAND.siteTitle;
-    document.documentElement.style.setProperty("--brand", BRAND.brandNavy);
-    document.documentElement.style.setProperty("--brand-ink", "#23243A");
-  }, []);
-
-  useEffect(() => {
-    if (!hasSupabaseConfig || !supabase) {
-      setAuthLoading(false);
-      return;
-    }
-
-    let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session || null);
-      setAuthLoading(false);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession || null);
-    });
-
-    return () => {
-      active = false;
-      subscription?.unsubscribe();
-    };
-  }, []);
 
   function sessionRequestKey(activeSession = session) {
     return [
@@ -323,9 +298,7 @@ export default function ScoutReportsPortalPage() {
     if (reportsCacheRef.current.has(scopeKey) || reportsPrefetchRef.current.has(scopeKey)) return;
     const params = new URLSearchParams({ history: DATE_FILTER_ALL });
     if (orgId) params.set("orgId", orgId);
-    const request = fetch(`/api/report-packages?${params.toString()}`, {
-      headers: { Authorization: `Bearer ${activeSession.access_token}` },
-    })
+    const request = reads.read(`/api/report-packages?${params}`)
       .then(async (response) => {
         if (!response.ok) return;
         const body = await response.json().catch(() => ({}));
@@ -373,8 +346,7 @@ export default function ScoutReportsPortalPage() {
     const initialSessionKey = sessionRequestKey(activeSession);
     const allowSessionRetry = options.allowSessionRetry !== false;
     loadingReportsScopeKeyRef.current = scopeKey;
-    setReportsLoading(true);
-    setReportsFetchStatus(FETCH_LOADING);
+    if (!options.quiet) { setReportsLoading(true); setReportsFetchStatus(FETCH_LOADING); }
     setReportsError("");
     try {
       const pendingPrefetch = reportsPrefetchRef.current.get(scopeKey);
@@ -391,11 +363,10 @@ export default function ScoutReportsPortalPage() {
       }
       const params = new URLSearchParams({ history });
       if (orgId) params.set("orgId", orgId);
-      const response = await fetch(`/api/report-packages?${params.toString()}`, {
-        headers: {
-          Authorization: `Bearer ${activeSession.access_token}`,
-        },
-      });
+      const path = `/api/report-packages?${params}`;
+      const response = force || activeSession.access_token !== session.access_token
+        ? await fetch(path, { headers: { Authorization: `Bearer ${activeSession.access_token}` }, cache: "no-store" })
+        : await reads.read(path);
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(body.packages)) {
         const error = new Error(body.error || "Unable to load reports.");
@@ -432,7 +403,7 @@ export default function ScoutReportsPortalPage() {
         }
       }
       setReportsError(error.message || "Unable to load reports.");
-      if (!loadedReportsScopeKey.startsWith(`${orgId || "all"}:`)) {
+      if (error.status === 401 || error.status === 403 || error.status === 404 || !loadedReportsScopeKey.startsWith(`${orgId || "all"}:`)) {
         setPackages([]);
         setLoadedReportsScopeKey("");
       }
@@ -445,18 +416,13 @@ export default function ScoutReportsPortalPage() {
     }
   }
 
-  async function loadOrgs(activeSession = session) {
+  async function loadOrgs(activeSession = session, quiet = false) {
     if (!activeSession?.access_token) return;
     const requestId = orgsRequestIdRef.current + 1;
     orgsRequestIdRef.current = requestId;
-    setOrgsLoading(true);
-    setOrgsFetchStatus(FETCH_LOADING);
+    if (!quiet) { setOrgsLoading(true); setOrgsFetchStatus(FETCH_LOADING); }
     try {
-      const response = await fetch("/api/report-orgs", {
-        headers: {
-          Authorization: `Bearer ${activeSession.access_token}`,
-        },
-      });
+      const response = await reads.read("/api/report-orgs");
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(body.orgs)) {
         throw new Error(body.error || "Unable to load organizations.");
@@ -507,41 +473,11 @@ export default function ScoutReportsPortalPage() {
       setOrgsLoading(false);
       setReportsFetchStatus(FETCH_IDLE);
       setOrgsFetchStatus(FETCH_IDLE);
-      setCanOpenAdmin(false);
     }
   }, [session?.access_token]);
 
   useEffect(() => {
-    let active = true;
-
-    async function loadAdminStatus() {
-      if (!session?.access_token) {
-        setCanOpenAdmin(false);
-        return;
-      }
-
-      try {
-        const response = await fetch("/api/admin/me", {
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        });
-        const body = await response.json().catch(() => ({}));
-        if (active) setCanOpenAdmin(response.ok && body.isAdmin === true);
-      } catch {
-        if (active) setCanOpenAdmin(false);
-      }
-    }
-
-    loadAdminStatus();
-
-    return () => {
-      active = false;
-    };
-  }, [session?.access_token]);
-
-  useEffect(() => {
-    if (!activePhotoViewer) return undefined;
+    if (!active || !activePhotoViewer) return undefined;
     function handleKeyDown(event) {
       if (event.key === "Escape") {
         setActivePhotoViewer(null);
@@ -555,7 +491,7 @@ export default function ScoutReportsPortalPage() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activePhotoViewer]);
+  }, [active, activePhotoViewer]);
 
   async function handleSignIn(event) {
     event.preventDefault();
@@ -755,20 +691,12 @@ export default function ScoutReportsPortalPage() {
     return Boolean(expandedPackageIds[reportPackage.id]);
   }
 
-  async function loadOriginalPhotos(reportPackage) {
+  async function loadOriginalPhotos(reportPackage, force = false) {
     if (!session?.access_token) return [];
-    if (photosByPackageId[reportPackage.id]) return photosByPackageId[reportPackage.id];
-    setPhotosLoadingId(reportPackage.id);
+    if (!force && !photosByPackageId[reportPackage.id]) setPhotosLoadingId(reportPackage.id);
     setReportsError("");
     try {
-      const response = await fetch(
-        `/api/original-photos?packageId=${encodeURIComponent(reportPackage.id)}`,
-        {
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        }
-      );
+      const response = await reads.read(`/api/original-photos?packageId=${encodeURIComponent(reportPackage.id)}`);
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(body.photos)) {
         throw new Error(body.error || "Unable to load original photos.");
@@ -779,6 +707,7 @@ export default function ScoutReportsPortalPage() {
       }));
       return body.photos;
     } catch (error) {
+      setPhotosByPackageId((current) => ({ ...current, [reportPackage.id]: undefined }));
       setReportsError(error.message || "Unable to load original photos.");
       return [];
     } finally {
@@ -1135,11 +1064,13 @@ export default function ScoutReportsPortalPage() {
       return;
     }
 
+    if (!active) return;
     writePortalContext(session, {
       orgId: selectedOrgId,
       propertyId: selectedPropertyId,
     });
   }, [
+    active,
     orgOptions,
     propertyOptions,
     reportsPropertyContextReady,
@@ -1401,10 +1332,7 @@ export default function ScoutReportsPortalPage() {
           {session && (
             <button
               type="button"
-              onClick={() => {
-                loadReports(session, { orgId: selectedOrgId, history: dateFilter, force: true });
-                loadOrgs();
-              }}
+              onClick={refresh}
               disabled={reportsLoading}
               className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-semibold text-white shadow-sm disabled:opacity-60"
             >
@@ -1416,13 +1344,7 @@ export default function ScoutReportsPortalPage() {
           )}
         </div>
 
-        {authLoading && (
-          <div className="rounded-lg border border-border bg-background p-6 text-sm text-foreground/70 shadow-sm">
-            Checking session...
-          </div>
-        )}
-
-        {!authLoading && !session && (
+        {!session && (
           <form
             onSubmit={handleSignIn}
             className="max-w-md rounded-lg border border-border bg-background p-5 shadow-sm"

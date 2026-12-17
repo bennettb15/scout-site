@@ -1,3 +1,4 @@
+import { usePortalTab } from "../lib/usePortalTab";
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { FileText, Download, RefreshCw, X } from 'lucide-react';
@@ -16,6 +17,7 @@ const dateLabel = (value) => {
 const generationStyle = 'border border-blue-200 bg-blue-50 text-[var(--brand)] hover:bg-blue-100';
 
 export default function TenantComparisonControl({ orgId, propertyId, propertyName, accessToken, expanded = false, variant = 'tenant' }) {
+  const { active, revision } = usePortalTab();
   const followUp = variant === 'follow_up_property';
   const reportLabel = followUp ? 'Follow Up Property Report' : 'Tenant Comparison';
   const endpoint = followUp ? '/api/follow-up-property-report' : '/api/tenant-comparison';
@@ -58,13 +60,14 @@ export default function TenantComparisonControl({ orgId, propertyId, propertyNam
   }, [configuring, endpoint, orgId, propertyId, accessToken]);
 
   useEffect(() => {
-    const check = () => { if (!document.hidden) setRefresh((value) => value + 1); };
+    const check = () => { if (active && !document.hidden) setRefresh((value) => value + 1); };
     window.addEventListener('focus', check);
     document.addEventListener('visibilitychange', check);
     return () => { window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
-  }, []);
+  }, [active]);
 
   useEffect(() => {
+    if (!active || !expanded) return;
     if (configuring && (loading || !validSelection)) return;
     const controller = new AbortController();
     let timer;
@@ -92,7 +95,7 @@ export default function TenantComparisonControl({ orgId, propertyId, propertyNam
     }
     poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [configuring, endpoint, reportLabel, loading, validSelection, orgId, propertyId, accessToken, beforeId, selectedAfter, refresh]);
+  }, [active, expanded, revision, configuring, endpoint, reportLabel, loading, validSelection, orgId, propertyId, accessToken, beforeId, selectedAfter, refresh]);
 
   async function reportLink(signal) {
     const response = await fetch(`${endpoint}?requestId=${encodeURIComponent(current.requestId)}`, {

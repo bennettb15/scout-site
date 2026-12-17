@@ -21,28 +21,32 @@ export function selectPortalOrganizationId(organizations, requestedOrgId, savedO
   return organizations[0]?.id || "";
 }
 
+// Storage seeds a new window. After that its mounted pages must keep their
+// own selection even when another window changes the saved default.
+let selection;
+export function clearPortalSelection() {
+  selection = undefined;
+}
+
 export function readPortalContext(session) {
   const key = contextKey(session);
-  if (!key || typeof window === "undefined" || !window.localStorage) {
-    return { orgId: "", propertyId: "" };
-  }
-
+  const empty = { orgId: "", propertyId: "" };
+  if (!key || typeof window === "undefined") return empty;
+  if (selection?.key === key) return selection.value;
+  let value = empty;
   try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return { orgId: "", propertyId: "" };
-    const value = JSON.parse(raw);
-    return {
-      orgId: cleanId(value?.orgId),
-      propertyId: cleanId(value?.propertyId),
-    };
+    const saved = JSON.parse(window.localStorage.getItem(key));
+    if (saved) value = { orgId: cleanId(saved.orgId), propertyId: cleanId(saved.propertyId) };
   } catch {
-    return { orgId: "", propertyId: "" };
+    // Keep switching tabs usable when browser storage is disabled.
   }
+  selection = { key, value };
+  return value;
 }
 
 export function writePortalContext(session, nextContext) {
   const key = contextKey(session);
-  if (!key || typeof window === "undefined" || !window.localStorage) return;
+  if (!key || typeof window === "undefined") return;
 
   const currentContext = readPortalContext(session);
   const orgId =
@@ -52,8 +56,9 @@ export function writePortalContext(session, nextContext) {
       ? currentContext.propertyId
       : cleanId(nextContext.propertyId);
 
+  selection = { key, value: { orgId, propertyId } };
   try {
-    window.localStorage.setItem(key, JSON.stringify({ orgId, propertyId }));
+    window.localStorage.setItem(key, JSON.stringify(selection.value));
   } catch {
     // Browser storage is a convenience only; selection still falls back safely.
   }

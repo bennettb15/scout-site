@@ -1,3 +1,4 @@
+import { usePortalTab } from "./lib/usePortalTab";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
@@ -5026,8 +5027,17 @@ function ImagePreviewModal({ target, onClose }) {
 }
 
 export default function ScoutPunchListPage() {
-  const [session, setSession] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const { session, canOpenAdmin, reads, invalidate, active } = usePortalTab(() => {
+    if (!session || !filtersReady) return;
+    clearPunchListCaches();
+    loadPunchListFilters(session, { force: true, quiet: true });
+    loadPunchList(session, { force: true, quiet: true });
+  });
+  useEffect(() => () => {
+    filterRequestRef.current += 1;
+    rowsRequestRef.current += 1;
+    clearPunchListCaches();
+  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -5088,51 +5098,12 @@ export default function ScoutPunchListPage() {
   const [reportComplete, setReportComplete] = useState(false);
   const [reportPropertyId, setReportPropertyId] = useState("");
   const [reportStatuses, setReportStatuses] = useState(defaultReportStatuses);
-  const [canOpenAdmin, setCanOpenAdmin] = useState(false);
+
   const sessionScopeRef = useRef("");
   const filterRequestRef = useRef(0);
   const rowsRequestRef = useRef(0);
   const bootstrapTokenRef = useRef("");
   const pendingManualRefreshRef = useRef(false);
-
-  useEffect(() => {
-    document.title = BRAND.siteTitle;
-    document.documentElement.style.setProperty("--brand", BRAND.brandNavy);
-    document.documentElement.style.setProperty("--brand-ink", "#23243A");
-  }, []);
-
-  useEffect(() => {
-    if (!hasSupabaseConfig || !supabase) {
-      setAuthLoading(false);
-      return;
-    }
-
-    let active = true;
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (!active) return;
-        setSession(data.session || null);
-        setAuthLoading(false);
-      })
-      .catch(() => {
-        if (!active) return;
-        setSession(null);
-        setAuthLoading(false);
-      });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession || null);
-      setAuthLoading(false);
-    });
-
-    return () => {
-      active = false;
-      subscription?.unsubscribe();
-    };
-  }, []);
 
   function applyPunchListFilterBody(body, activeSession = session) {
     const nextOrgOptions = body.orgs.map(orgOption);
@@ -5176,7 +5147,7 @@ export default function ScoutPunchListPage() {
     setSelectedOrgId(nextOrgId);
     setSelectedPropertyId(nextPropertyId);
     setFiltersReady(true);
-    if (nextOrgId) {
+    if (nextOrgId && location.pathname.replace(/\/+$/, "") === "/punch-list") {
       writePortalContext(activeSession, {
         orgId: nextOrgId,
         propertyId: nextPropertyId,
@@ -5184,7 +5155,7 @@ export default function ScoutPunchListPage() {
     }
   }
 
-  async function loadPunchListFilters(activeSession = session, { force = false } = {}) {
+  async function loadPunchListFilters(activeSession = session, { force = false, quiet = false } = {}) {
     if (!activeSession?.access_token) return false;
     const requestId = filterRequestRef.current + 1;
     filterRequestRef.current = requestId;
@@ -5201,15 +5172,11 @@ export default function ScoutPunchListPage() {
         return true;
       }
     }
-    setFiltersLoading(true);
-    setFiltersReady(false);
+    if (!quiet) { setFiltersLoading(true); setFiltersReady(false); }
     setPunchListError("");
     try {
-      const response = await fetch("/api/punch-list?mode=filters", {
-        headers: {
-          Authorization: `Bearer ${activeSession.access_token}`,
-        },
-      });
+      if (force) reads.clear();
+      const response = await reads.read("/api/punch-list?mode=filters");
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(body.orgs) || !Array.isArray(body.properties)) {
         throw new Error(body.error || "Unable to load punch list filters.");
@@ -5244,7 +5211,7 @@ export default function ScoutPunchListPage() {
     }
   }
 
-  async function loadPunchList(activeSession = session, { force = false } = {}) {
+  async function loadPunchList(activeSession = session, { force = false, quiet = false } = {}) {
     if (!activeSession?.access_token) return false;
     const requestId = rowsRequestRef.current + 1;
     rowsRequestRef.current = requestId;
@@ -5290,7 +5257,7 @@ export default function ScoutPunchListPage() {
         return true;
       }
     }
-    setPunchListLoading(true);
+    if (!quiet) setPunchListLoading(true);
     setPunchListError("");
     try {
       const nextRows = await requestPunchListRows(activeSession, selectedOrgId, propertyScope, { force });
@@ -5318,7 +5285,6 @@ export default function ScoutPunchListPage() {
       clearPunchListCaches();
       pendingManualRefreshRef.current = false;
       sessionScopeRef.current = "";
-      setCanOpenAdmin(false);
       return;
     }
     const nextScope = sessionCacheScope(session);
@@ -5327,35 +5293,6 @@ export default function ScoutPunchListPage() {
     }
     sessionScopeRef.current = nextScope;
   }, [session?.access_token, session?.user?.email, session?.user?.id]);
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadAdminStatus() {
-      if (!session?.access_token) {
-        setCanOpenAdmin(false);
-        return;
-      }
-
-      try {
-        const response = await fetch("/api/admin/me", {
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        });
-        const body = await response.json().catch(() => ({}));
-        if (active) setCanOpenAdmin(response.ok && body.isAdmin === true);
-      } catch {
-        if (active) setCanOpenAdmin(false);
-      }
-    }
-
-    loadAdminStatus();
-
-    return () => {
-      active = false;
-    };
-  }, [session?.access_token]);
 
   useEffect(() => {
     if (session?.access_token) {
@@ -5448,28 +5385,25 @@ export default function ScoutPunchListPage() {
     filtersLoading,
     selectedOrgId,
     selectedPropertyId,
-    selectedTab,
-    selectedPriority,
-    selectedTrade,
   ]);
 
   useEffect(() => {
-    if (!previewRow) return undefined;
+    if (!active || !previewRow) return undefined;
     function handleKeyDown(event) {
       if (event.key === "Escape") setPreviewRow(null);
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [previewRow]);
+  }, [active, previewRow]);
 
   useEffect(() => {
-    if (!reportModalOpen) return undefined;
+    if (!active || !reportModalOpen) return undefined;
     function handleKeyDown(event) {
       if (event.key === "Escape" && !reportGenerating) setReportModalOpen(false);
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [reportGenerating, reportModalOpen]);
+  }, [active, reportGenerating, reportModalOpen]);
 
   async function handleSignIn(event) {
     event.preventDefault();
@@ -5478,19 +5412,13 @@ export default function ScoutPunchListPage() {
       setAuthError("Supabase is not configured for this site.");
       return;
     }
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
     });
     if (error) {
       setAuthError(error.message || "Unable to sign in.");
       return;
-    }
-    if (data?.session) {
-      bootstrapTokenRef.current = sessionCacheScope(data.session);
-      setSession(data.session);
-      setAuthLoading(false);
-      await loadPunchListFilters(data.session, { force: true });
     }
   }
 
@@ -5708,6 +5636,7 @@ export default function ScoutPunchListPage() {
         patchCachedPunchListRows(session, row.id, observationPatch);
       }
       if (field === "status") {
+        invalidate("/notes", "/reports", "/gallery");
         clearPunchListCaches();
         setSelectedTab(nextPatch.status === "resolved" ? TAB_RESOLVED : TAB_OPEN);
         await loadPunchList(session, { force: true });
@@ -5742,6 +5671,7 @@ export default function ScoutPunchListPage() {
       if (!response.ok || !body.tradeOption) {
         throw new Error(body.error || "Unable to add trade.");
       }
+      invalidate("/notes");
       clearPunchListCaches();
       await loadPunchListFilters(session, { force: true });
     } catch (error) {
@@ -5774,6 +5704,7 @@ export default function ScoutPunchListPage() {
       if (!response.ok || !body.activity) {
         throw new Error(body.error || "Unable to add note.");
       }
+      invalidate("/notes");
       clearPunchListCaches();
       setNoteDrafts((current) => ({
         ...current,
@@ -5857,6 +5788,7 @@ export default function ScoutPunchListPage() {
         throw new Error(submitBody.error || "Unable to submit completion.");
       }
 
+      invalidate("/notes", "/reports", "/gallery");
       clearPunchListCaches();
       setCompletionDrafts((current) => {
         const next = { ...current };
@@ -5931,6 +5863,7 @@ export default function ScoutPunchListPage() {
       if (!response.ok || !(body.reviewed || body.updated)) {
         throw new Error(body.error || "Unable to review completion.");
       }
+      invalidate("/notes", "/reports", "/gallery");
       clearPunchListCaches();
       await loadPunchList(session, { force: true });
     } catch (error) {
@@ -5963,6 +5896,7 @@ export default function ScoutPunchListPage() {
       if (!response.ok || !body.updated) {
         throw new Error(body.error || "Unable to edit note.");
       }
+      invalidate("/notes");
       clearPunchListCaches();
       setActiveNoteEditId("");
       setNoteEditDrafts((current) => {
@@ -6000,6 +5934,7 @@ export default function ScoutPunchListPage() {
       if (!response.ok || !body.deleted) {
         throw new Error(body.error || "Unable to delete note.");
       }
+      invalidate("/notes");
       clearPunchListCaches();
       await loadPunchList(session, { force: true });
     } catch (error) {
@@ -6178,7 +6113,7 @@ export default function ScoutPunchListPage() {
   );
 
   useEffect(() => {
-    if (!session?.access_token || !filtersReady || !selectedOrgId) return;
+    if (!active || !session?.access_token || !filtersReady || !selectedOrgId) return;
     if (!orgOptions.some((option) => option.id === selectedOrgId)) return;
     if (
       selectedPropertyId &&
@@ -6191,7 +6126,7 @@ export default function ScoutPunchListPage() {
       orgId: selectedOrgId,
       propertyId: selectedPropertyId,
     });
-  }, [allPropertyOptions, filtersReady, orgOptions, selectedOrgId, selectedPropertyId, session]);
+  }, [active, allPropertyOptions, filtersReady, orgOptions, selectedOrgId, selectedPropertyId, session]);
 
   useEffect(() => {
     if (!filtersReady) return;
@@ -6616,13 +6551,7 @@ export default function ScoutPunchListPage() {
           </div>
         </div>
 
-        {authLoading && (
-          <div className="rounded-lg border border-border bg-background p-6 text-sm text-foreground/70 shadow-sm">
-            Checking session...
-          </div>
-        )}
-
-        {!authLoading && !session && (
+        {!session && (
           <form
             onSubmit={handleSignIn}
             className="max-w-md rounded-lg border border-border bg-background p-5 shadow-sm"

@@ -1,3 +1,4 @@
+import { usePortalTab } from "../lib/usePortalTab";
 import { useEffect, useState } from "react";
 import { Check, FileText, RefreshCw } from "lucide-react";
 import { writePortalContext } from "../lib/portalContext";
@@ -19,6 +20,7 @@ function progressMessage(request) {
 }
 
 export default function ReviewedReportsControl({ orgId, propertyId, pendingCount, session }) {
+  const { invalidate, revision } = usePortalTab();
   const [availability, setAvailability] = useState(null);
   const [request, setRequest] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -49,7 +51,7 @@ export default function ReviewedReportsControl({ orgId, propertyId, pendingCount
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [orgId, propertyId, pendingCount, refreshKey, session.access_token]);
+  }, [orgId, propertyId, pendingCount, refreshKey, session.access_token, revision]);
 
   useEffect(() => {
     if (!activeRequestId) return;
@@ -66,6 +68,7 @@ export default function ReviewedReportsControl({ orgId, propertyId, pendingCount
         setRequest(body.request);
         setError("");
         if (body.request?.status === "ready" && body.request.resultPackageId) {
+          invalidate("/reports", "/gallery");
           setNotice(true);
         } else if (["queued", "generating"].includes(body.request?.status)) {
           timer = setTimeout(poll, 4000);
@@ -78,7 +81,7 @@ export default function ReviewedReportsControl({ orgId, propertyId, pendingCount
     }
     timer = setTimeout(poll, 4000);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [activeRequestId, session.access_token]);
+  }, [activeRequestId, session.access_token, invalidate]);
 
   useEffect(() => {
     if (!notice) return;
