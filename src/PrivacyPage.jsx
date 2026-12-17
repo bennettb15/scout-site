@@ -19,26 +19,40 @@ const sections = [
   },
   {
     id: "access",
-    title: "Organization access and service providers",
+    title: "Who can see shared records",
     paragraphs: [
-      "An organization's authorized users can access shared property records according to their roles and property permissions. Organization administrators can grant or revoke access. Scout Systems personnel may access information when needed to operate or support the service.",
-      "We use Supabase for authentication, databases, and file storage; Vercel to host the website and portal; and Resend to send invitations, account messages, reports, and website inquiries. These providers process information to deliver those services. Supabase, Vercel, and Resend describe access controls and encryption of data in transit and at rest among their published security measures. If you choose to use an app-created iCloud copy, Apple also stores that copy under your Apple account.",
+      "Your role and property permissions determine which shared records you can view. Organization administrators can grant or revoke access. Scout Systems personnel may access information as needed to operate or support the service.",
+      "People with access to a property’s Notes page can see the notes you share with each photo. The page also shows your account email address, when you added the note, and whether you used Scout Capture or the Reports Portal.",
+    ],
+  },
+  {
+    id: "providers",
+    title: "Service providers",
+    paragraphs: [
+      <><strong>Supabase</strong> handles sign-in and stores synced property records, including uploaded photos, notes, and reports.</>,
+      <><strong>GitHub Actions</strong> runs our report generation software. It processes the photos and property information needed to create reports.</>,
+      <><strong>Vercel</strong> hosts our website and Reports Portal and processes requests you make through them.</>,
+      <><strong>Resend</strong> delivers invitations, account messages, reports, and website inquiries by email.</>,
+      <>You can read about access controls and encryption for stored and transmitted data in the security information published by <a className="text-blue-800 underline" href="https://supabase.com/security">Supabase</a>, <a className="text-blue-800 underline" href="https://vercel.com/legal/dpa">Vercel</a>, and <a className="text-blue-800 underline" href="https://resend.com/security">Resend</a>.</>,
     ],
   },
   {
     id: "device",
-    title: "Device and iCloud copies",
+    title: "Device storage and syncing",
     paragraphs: [
-      "Scout Capture keeps capture files, drafts, and preferences on the device so work can continue and uploads can be retried. Optional app-created iCloud copies and older Scout Capture iCloud files may also exist. Deleting your Scout Systems account does not automatically remove files already stored on a device, in your personal iCloud account, or in copies someone else has downloaded. You can manage local and legacy iCloud storage in the app and through your device or Apple account settings.",
+      "Scout Capture stores photos, drafts, notes, and preferences on your device. If you lose your connection while working, the app keeps unsynced changes on that device and can retry the upload when you reconnect.",
+      "Until an upload finishes, your device may hold the only copy of a photo or note. After the upload, we store the synced record in Supabase so you can access it from other authorized devices.",
+      "Deleting your Scout Systems account does not automatically erase files saved on your device or copies that you or someone else downloaded.",
     ],
   },
   {
     id: "retention",
     title: "Retention and account deletion",
     paragraphs: [
-      <>You can request deletion of your shared Scout Capture and Reports Portal account at <a className="text-blue-800 underline" href="https://www.scoutclear.com/account">https://www.scoutclear.com/account</a>. Confirming a deletion request while signed in immediately ends your access to Scout Capture and the Reports Portal. Account cleanup starts on demand, removes the login and personal profile, and is completed within 30 days. We email you when it is complete. If you cannot sign in, contact privacy@scoutclear.com; we may verify your identity before processing the request.</>,
-      "Captures, reports, and activity already shared with an active organization remain available to its authorized users as organization records; there is no fixed deletion date while the organization remains active. We remove the departing account's identifiers from supported attribution and metadata during cleanup. Contributed photographs, notes, and other content may still remain in those shared records and may contain details you supplied. If an organization has no active customer users, its data is scheduled for deletion after 90 days. A verified organization contact can ask us to remove that organization's records sooner.",
-      "Revoking your access to an organization is different from deleting your account: the login may stay active even if you have no organization access. Website contact-form inquiries are emailed to us through Resend. We do not currently have a fixed deletion schedule for those emails; we keep them for responses and follow-up. You can contact us to ask about or request removal of an inquiry.",
+      <>You can request deletion of your shared Scout Capture and Reports Portal account on the <a className="text-blue-800 underline" href="https://www.scoutclear.com/account">account page</a>. Confirming a deletion request while signed in immediately ends your access to Scout Capture and the Reports Portal. Account cleanup starts on demand, removes the login and personal profile, and is completed within 30 days. We email you when it is complete. If you cannot sign in, email <a className="text-blue-800 underline" href="mailto:privacy@scoutclear.com">privacy@scoutclear.com</a>. We may verify your identity before processing the request.</>,
+      "Captures, reports, and activity already shared with an active organization remain available to its authorized users as organization records. These records have no fixed deletion date while the organization remains active. We remove the departing account's identifiers from supported attribution and metadata during cleanup. Contributed photographs, notes, and other content may still remain in those shared records and may contain details you supplied. If an organization has no active customer users, its data is scheduled for deletion after 90 days. A verified organization contact can ask us to remove that organization's records sooner.",
+      "Your login may stay active even if an administrator revokes your access to every organization.",
+      "We keep website inquiry emails for responses and follow-up. We do not currently have a fixed deletion schedule for these emails. You can contact us to ask about or request removal of an inquiry.",
     ],
   },
   {
@@ -46,7 +60,7 @@ const sections = [
     title: "Your choices and requests",
     paragraphs: [
       "You can ask an organization administrator to correct your access or shared records. For questions about your personal information, an account deletion request, an inquiry, or earlier organization-record removal, email privacy@scoutclear.com. We may need to verify your identity or your authority to act for an organization before changing shared records.",
-      "You can change camera, photo, and location permissions in iOS Settings. This does not remove information already saved in captures or reports.",
+      "You can change Scout Capture’s camera and location permissions in your iOS or Android settings. Changing permissions does not remove information already saved in photos or reports.",
     ],
   },
   {
@@ -78,9 +92,9 @@ export default function PrivacyPage() {
       <main className="mx-auto max-w-3xl px-5 py-10 sm:px-6 sm:py-14">
         <p className="text-sm font-semibold uppercase tracking-wide text-blue-800">Scout Systems LLC</p>
         <h1 className="mt-2 text-4xl font-bold tracking-tight sm:text-5xl">Privacy Policy</h1>
-        <p className="mt-3 text-sm text-slate-600">Last updated September 29, 2026</p>
+        <p className="mt-3 text-sm text-slate-600">Last updated December 17, 2026</p>
         <div className="mt-8 space-y-4 text-base leading-7 text-slate-700">
-          <p>Scout Systems LLC operates the Scout Capture iOS app, the Reports Portal, and scoutclear.com. This policy explains the information we handle when organizations invite people to use these services or visitors contact us through the website. Initial app availability is in the United States.</p>
+          <p>Scout Systems LLC operates Scout Capture for iOS and Android, the Reports Portal, and scoutclear.com. This policy explains how we handle your information when you receive an invitation, use our services, or contact us through our website. We first made Scout Capture available in the United States.</p>
         </div>
         <nav aria-label="Privacy policy sections" className="mt-8 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-slate-900">On this page</h2>
