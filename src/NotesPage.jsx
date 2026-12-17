@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Pencil, Plus, RefreshCw } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
 import { readPortalContext, selectPortalOrganizationId, writePortalContext } from "./lib/portalContext";
@@ -141,14 +141,19 @@ function PhotoRows({ rows, session, url, reload }) {
   );
 }
 
-function DetailFilter({ label, all, options = [], value, onChange }) {
+function DetailFilter({ label, all, options = [], value, onChange, children }) {
+  const id = useId();
   return (
-    <label className="min-w-0 text-sm font-medium max-sm:first:col-span-2">{label}
-      <select className={field} value={value} onChange={(e) => onChange(e.target.value)}>
+    <div className={children
+      ? "col-span-2 grid min-w-0 grid-cols-[subgrid] items-center"
+      : "min-w-0 max-sm:col-span-2"}>
+      <label htmlFor={id} className="col-span-full block text-sm font-medium">{label}</label>
+      <select id={id} className={field} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{all}</option>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
-    </label>
+      {children}
+    </div>
   );
 }
 
@@ -200,9 +205,13 @@ function PropertyNotes({ session, property }) {
       <DetailFilter label="Elevation" all="All elevations" options={result?.page?.options?.elevations}
         value={elevation} onChange={(value) => { setElevation(value); setOffset(0); }} />
       <DetailFilter label="Shot detail" all="All details" options={result?.page?.options?.details}
-        value={detail} onChange={(value) => { setDetail(value); setOffset(0); }} />
-      <label className="flex min-h-10 cursor-pointer items-center gap-2 whitespace-nowrap text-sm"><input type="checkbox" checked={annotated}
-        onChange={(e) => { setAnnotated(e.target.checked); setOffset(0); }} /> With notes only</label>
+        value={detail} onChange={(value) => { setDetail(value); setOffset(0); }}>
+        <label className="flex cursor-pointer items-center gap-2 self-stretch whitespace-nowrap text-sm">
+          <input type="checkbox" checked={annotated}
+            onChange={(e) => { setAnnotated(e.target.checked); setOffset(0); }} />
+          With notes only
+        </label>
+      </DetailFilter>
     </div>
     {error ? <p role="alert" className="text-red-700">{error}</p> : !page ? <p role="status">Loading photos and notes…</p> :
       <>

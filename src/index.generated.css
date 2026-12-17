@@ -378,6 +378,12 @@
   .z-\[60\] {
     z-index: 60;
   }
+  .col-span-2 {
+    grid-column: span 2 / span 2;
+  }
+  .col-span-full {
+    grid-column: 1 / -1;
+  }
   .container {
     width: 100%;
     @media (width >= 40rem) {
@@ -821,6 +827,9 @@
   .grid-cols-\[minmax\(0\,1fr\)_auto\] {
     grid-template-columns: minmax(0,1fr) auto;
   }
+  .grid-cols-\[subgrid\] {
+    grid-template-columns: subgrid;
+  }
   .flex-col {
     flex-direction: column;
   }
@@ -908,6 +917,9 @@
   }
   .self-start {
     align-self: flex-start;
+  }
+  .self-stretch {
+    align-self: stretch;
   }
   .justify-self-end {
     justify-self: flex-end;
@@ -2311,11 +2323,9 @@
       height: calc(var(--spacing) * 6);
     }
   }
-  .max-sm\:first\:col-span-2 {
+  .max-sm\:col-span-2 {
     @media (width < 40rem) {
-      &:first-child {
-        grid-column: span 2 / span 2;
-      }
+      grid-column: span 2 / span 2;
     }
   }
   .sm\:sticky {
