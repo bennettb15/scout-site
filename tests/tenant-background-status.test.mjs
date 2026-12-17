@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { activeTenantRequest, tenantRequestSummary, createTenantComparisonHandler } from '../api/tenant-comparison.js';
-import { tenantPath } from '../api-lib/tenantComparison.js';
+import { TENANT_RENDER_VERSION, tenantPath } from '../api-lib/tenantComparison.js';
 import { restoredComparisonSelection, matchingComparisonRequest, comparisonProgressMessage } from '../src/lib/tenantComparisonDisplay.js';
 
 const org = '11111111-1111-1111-1111-111111111111';
@@ -9,7 +9,7 @@ const property = '22222222-2222-2222-2222-222222222222';
 const before = '33333333-3333-3333-3333-333333333333';
 const after = '44444444-4444-4444-4444-444444444444';
 const id = '55555555-5555-5555-5555-555555555555';
-const row = { id, org_id: org, property_id: property, requested_by: 'user', kind: 'tenant_comparison', renderer_version: 'tenant-comparison-v2', before_package_id: before, after_package_id: after,
+const row = { id, org_id: org, property_id: property, requested_by: 'user', kind: 'tenant_comparison', renderer_version: TENANT_RENDER_VERSION, before_package_id: before, after_package_id: after,
   status: 'generating', progress_step: 'rendering', expires_at: new Date(Date.now() + 86400000).toISOString() };
 function harness(rows = [row], allowed = true) {
   const queries = [];
@@ -67,6 +67,12 @@ test('request lookup excludes other users, organizations, properties, kinds, ren
   }
   const h = harness([{ ...row, status: 'ready', storage_path: 'other-property/report.pdf' }]);
   assert.equal(await activeTenantRequest(h.service, 'user', org, property, before, after), null);
+});
+test('a newer request from an obsolete renderer cannot hide the current comparison', async () => {
+  const obsolete = { ...row, id: '66666666-6666-4666-8666-666666666666', renderer_version: 'legacy' };
+  const h = harness([obsolete, row]);
+  const found = await activeTenantRequest(h.service, 'user', org, property, before, after);
+  assert.equal(found.id, id);
 });
 test('failed comparisons can be displayed but are not reused when Generate retries', async () => {
   const h = harness([{ ...row, status: 'failed', progress_step: 'failed' }]);
