@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -4679,20 +4680,33 @@ function IssueRow({
 
 function PunchReportResult({ result, onDismiss }) {
   const { title, description, summary, pdf, problem, downloadUrl } = result;
-  return <section aria-label={title} className="flex flex-wrap items-center gap-3 rounded-xl border bg-slate-50 p-3 text-sm">
-    <div className="min-w-0 flex-1 basis-56" role="status">
-      <p className="font-semibold">{title}</p>
-      <p className="break-words text-slate-600">{description} · {summary}</p>
-      {problem ? <p className="text-red-700">{problem}</p> : !pdf &&
-        <p>Preparing PDF… Keep this page open. You can continue working here.</p>}
+  const tone = problem ? "border-red-200 border-l-red-600 bg-red-50"
+    : pdf ? "border-blue-200 border-l-blue-600 bg-blue-50"
+    : "border-slate-300 border-l-slate-500 bg-white";
+  return <section aria-label={title}
+    className={`flex flex-wrap items-center gap-3 rounded-xl border border-l-[5px] p-4 text-sm shadow-sm max-[359px]:p-3 ${tone}`}>
+    <div className="min-w-0 flex-1 basis-64" role="status" aria-atomic="true">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 className="text-base font-bold text-[var(--brand)]">{title}</h3>
+        {pdf && <span className="inline-flex items-center gap-1 rounded-full bg-teal-700 px-2.5 py-1 text-xs font-bold text-white">
+          <CheckCircle2 className="size-4" aria-hidden="true" />PDF ready
+        </span>}
+      </div>
+      <p className="mt-1 break-words text-slate-700">{description} · {summary}</p>
+      {problem ? <p className="mt-1 text-red-700">{problem}</p> : !pdf &&
+        <p className="mt-1 flex items-center gap-2 font-medium">
+          <RefreshCw className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+          Preparing PDF… Keep this page open. You can continue working here.
+        </p>}
     </div>
-    {(pdf || problem) && <div className="flex flex-wrap items-center gap-2">
-      {pdf && <ReportPreviewButton title={title} description={description} summary={summary} pdf={pdf} />}
-      {(pdf || downloadUrl) && <a className="punch-report-button" href={pdf?.url || downloadUrl}
-        download={pdf?.name || true} aria-label={"Download " + title}>
+    {(pdf || problem) && <div className="flex w-full flex-wrap items-center gap-2 max-[359px]:gap-1 sm:w-auto">
+      {pdf && <ReportPreviewButton title={title} description={description} summary={summary} pdf={pdf} prominent />}
+      {(pdf || downloadUrl) && <a className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-blue-300 bg-white px-3 py-2 font-semibold text-[var(--brand)] shadow-sm hover:bg-blue-100 max-[359px]:px-2"
+        href={pdf?.url || downloadUrl} download={pdf?.name || true} aria-label={"Download " + title}>
         <Download className="size-4" />Download
       </a>}
-      <button type="button" onClick={onDismiss} aria-label={"Dismiss " + title} className="p-2">
+      <button type="button" onClick={onDismiss} aria-label={"Dismiss " + title}
+        className="ml-auto rounded-lg p-2 text-slate-600 hover:bg-white hover:text-slate-900">
         <X className="size-4" />
       </button>
     </div>}

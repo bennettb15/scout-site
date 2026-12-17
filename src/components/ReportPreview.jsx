@@ -40,7 +40,7 @@ export function ReportPreviewContent({ title, description, summary, pdf, problem
 
 // Already-generated reports open only when requested. A comparison gets
 // a fresh authorized link each time, while Punch List has the PDF in memory.
-export function ReportPreviewButton({ title, description, summary, pdf, load, disabled = false }) {
+export function ReportPreviewButton({ title, description, summary, pdf, load, disabled = false, prominent = false }) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState(null);
   const [problem, setProblem] = useState("");
@@ -65,7 +65,7 @@ export function ReportPreviewButton({ title, description, summary, pdf, load, di
   }
 
   return <Dialog.Root open={open} onOpenChange={changeOpen}>
-    <Dialog.Trigger type="button" disabled={disabled} className={secondary + " min-h-10"} aria-label={"Preview " + title}>
+    <Dialog.Trigger type="button" disabled={disabled} className={(prominent ? action + " max-[359px]:px-2" : secondary) + " min-h-10"} aria-label={"Preview " + title}>
       <FileText className="size-4" />Preview
     </Dialog.Trigger>
     <ReportPreviewContent title={title} description={description} summary={summary}

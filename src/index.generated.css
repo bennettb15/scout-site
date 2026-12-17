@@ -37,6 +37,7 @@
     --color-blue-50: oklch(97% 0.014 254.604);
     --color-blue-100: oklch(93.2% 0.032 255.585);
     --color-blue-200: oklch(88.2% 0.059 254.128);
+    --color-blue-300: oklch(80.9% 0.105 251.813);
     --color-blue-600: oklch(54.6% 0.245 262.881);
     --color-blue-700: oklch(48.8% 0.243 264.376);
     --color-blue-800: oklch(42.4% 0.199 265.638);
@@ -786,8 +787,8 @@
   .shrink-0 {
     flex-shrink: 0;
   }
-  .basis-56 {
-    flex-basis: calc(var(--spacing) * 56);
+  .basis-64 {
+    flex-basis: calc(var(--spacing) * 64);
   }
   .table-fixed {
     table-layout: fixed;
@@ -924,8 +925,14 @@
       margin-block-end: calc(calc(var(--spacing) * 10) * calc(1 - var(--tw-space-y-reverse)));
     }
   }
+  .gap-x-3 {
+    column-gap: calc(var(--spacing) * 3);
+  }
   .gap-x-4 {
     column-gap: calc(var(--spacing) * 4);
+  }
+  .gap-y-1 {
+    row-gap: calc(var(--spacing) * 1);
   }
   .gap-y-3 {
     row-gap: calc(var(--spacing) * 3);
@@ -1014,6 +1021,10 @@
     border-left-style: var(--tw-border-style);
     border-left-width: 1px;
   }
+  .border-l-\[5px\] {
+    border-left-style: var(--tw-border-style);
+    border-left-width: 5px;
+  }
   .border-l-\[6px\] {
     border-left-style: var(--tw-border-style);
     border-left-width: 6px;
@@ -1038,6 +1049,9 @@
   }
   .border-blue-200 {
     border-color: var(--color-blue-200);
+  }
+  .border-blue-300 {
+    border-color: var(--color-blue-300);
   }
   .border-blue-700 {
     border-color: var(--color-blue-700);
@@ -1077,6 +1091,15 @@
   }
   .border-white {
     border-color: var(--color-white);
+  }
+  .border-l-blue-600 {
+    border-left-color: var(--color-blue-600);
+  }
+  .border-l-red-600 {
+    border-left-color: var(--color-red-600);
+  }
+  .border-l-slate-500 {
+    border-left-color: var(--color-slate-500);
   }
   .border-l-teal-700 {
     border-left-color: var(--color-teal-700);
@@ -2056,6 +2079,13 @@
       }
     }
   }
+  .hover\:bg-white {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--color-white);
+      }
+    }
+  }
   .hover\:text-\[var\(--brand\)\] {
     &:hover {
       @media (hover: hover) {
@@ -2095,6 +2125,13 @@
     &:hover {
       @media (hover: hover) {
         color: var(--color-red-800);
+      }
+    }
+  }
+  .hover\:text-slate-900 {
+    &:hover {
+      @media (hover: hover) {
+        color: var(--color-slate-900);
       }
     }
   }
@@ -2353,6 +2390,21 @@
   .max-\[360px\]\:hidden {
     @media (width < 360px) {
       display: none;
+    }
+  }
+  .max-\[359px\]\:gap-1 {
+    @media (width < 359px) {
+      gap: calc(var(--spacing) * 1);
+    }
+  }
+  .max-\[359px\]\:p-3 {
+    @media (width < 359px) {
+      padding: calc(var(--spacing) * 3);
+    }
+  }
+  .max-\[359px\]\:px-2 {
+    @media (width < 359px) {
+      padding-inline: calc(var(--spacing) * 2);
     }
   }
   .max-\[350px\]\:h-6 {
