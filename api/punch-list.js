@@ -2499,6 +2499,9 @@ async function handleUpdateNote(req, res, body = null) {
       });
     }
 
+    if (typeof body.previous === "string" && compactText(activity.note) !== body.previous) {
+      return sendJson(res, 409, { error: "Note changed. Refresh before editing." });
+    }
     const { data: updatedActivity, error: updateError } = await service
       .from("punchlist_activity")
       .update({
@@ -2507,10 +2510,14 @@ async function handleUpdateNote(req, res, body = null) {
         to_value: note,
       })
       .eq("id", activity.id)
+      .eq("note", activity.note)
       .is("deleted_at", null)
       .select("id,activity_type,from_value,to_value,note,created_by,created_at")
-      .single();
+      .maybeSingle();
 
+    if (!updateError && !updatedActivity) {
+      return sendJson(res, 409, { error: "Note changed. Refresh before editing." });
+    }
     if (updateError) {
       return sendJson(res, 500, { error: "Unable to edit note." });
     }
@@ -3050,7 +3057,7 @@ async function loadPunchListRows(auth, scope, { maxPreviewUrls = MAX_PREVIEW_URL
     }
     const ownNoteWriterNote =
       activityRow.activity_type === "note_added" &&
-      noteWriterOrgIds.has(activityRow.org_id) &&
+      canAddNoteForProperty(activityRow.org_id, activityRow.property_id) &&
       activityRow.created_by === auth.user.id;
     const publicRow = publicActivityRow(activityRow, {
       canEdit: activityRow.activity_type === "note_added" && (adminAllowed || ownNoteWriterNote),
@@ -3310,7 +3317,7 @@ async function loadPunchListRows(auth, scope, { maxPreviewUrls = MAX_PREVIEW_URL
     if (!complete && rows.length >= MAX_ROWS) break;
   }
 
-  if (includeCoverPhoto || complete) {
+  if (includeCoverPhoto || (complete && maxPreviewUrls > 0)) {
     const sourceShots = Array.from(shotsById.values());
     await mapWithConcurrency(rows, 4, async (row) => {
       const sources = selectCompleteReportSources({ status: row.status, issueId: row.issueId, observationId: row.observationId,
@@ -4561,9 +4568,136 @@ async function handleFilters(req, res, timing) {
   }
 }
 
+
+export function isGuidedNotePhoto(shot) {
+  // Older Android captures did not always set is_guided.
+  return !shot.deleted_at && !shot.hidden_from_gallery && !shot.is_flagged && !shot.issue_id &&
+    (shot.is_guided || !compactText(shot.reason)) &&
+    !["active", "resolved", "pending_review", "resolution_required"].includes(shot.issue_status?.toLowerCase()) &&
+    !["resolved_capture", "follow_up_capture", "reference", "reclassified"].includes(shot.capture_kind?.toLowerCase()) &&
+    (!shot.lifecycle_state || shot.lifecycle_state === "active") &&
+    shot.upload_state === "uploaded" && shot.storage_bucket === ORIGINALS_BUCKET && originalPathIsExpected(shot);
+}
+
+export function photoNoteRows(issues, photos, notes, { userId, admin, canAdd }) {
+  const byPhoto = new Map();
+  for (const note of notes) {
+    if (note.deleted_at) continue;
+    const list = byPhoto.get(note.shot_id) || [];
+    list.push({
+      id: note.id, note: note.note, createdAt: note.created_at,
+      fromValue: note.from_value, createdBy: note.created_by,
+      canEdit: admin || (canAdd && note.created_by === userId),
+    });
+    byPhoto.set(note.shot_id, list);
+  }
+  const guided = photos.filter(isGuidedNotePhoto).map((shot) => ({
+    id: `guided:${shot.id}`, kind: "Guided", shotId: shot.id,
+    building: shot.building, elevation: shot.elevation, detailType: shot.detail_type,
+    angleIndex: shot.angle_index, capturedAt: shot.captured_at || shot.created_at,
+    canAddNote: canAdd, notes: byPhoto.get(shot.id) || [],
+  }));
+  // The camera's Active Issues list includes work still awaiting review.
+  const active = issues.filter((row) => ["active", "pending_review"].includes(row.status)).map((row) => ({
+    id: row.id, kind: "Active Issue", shotId: row.shotId, observationId: row.observationId,
+    packageId: row.packageId, title: row.reason || row.title, building: row.building,
+    reviewPhoto: row.status === "pending_review" ? row.preview?.previewUrl : null,
+    elevation: row.elevation, detailType: row.detailType, angleIndex: row.angleIndex,
+    capturedAt: row.capturedAt, canAddNote: row.canAddNote,
+    notes: row.activity.filter((item) => item.note &&
+      ["note_added", "completion_submitted", "completion_approved"].includes(item.activityType)),
+  }));
+  return [...guided, ...active].sort((a, b) =>
+    Number(Boolean(b.notes.length)) - Number(Boolean(a.notes.length)) ||
+    (Date.parse(b.notes[0]?.createdAt || b.capturedAt) - Date.parse(a.notes[0]?.createdAt || a.capturedAt)) ||
+    a.id.localeCompare(b.id));
+}
+
+async function handlePhotoNotes(req, res) {
+  if (!["GET", "POST", "PATCH"].includes(req.method)) return sendJson(res, 405, { error: "Method not allowed." });
+  const orgId = validateUuid(scopeId(req, "orgId"));
+  const propertyId = validateUuid(scopeId(req, "propertyId"));
+  if (!orgId || !propertyId) return sendJson(res, 400, { error: "Choose a property." });
+  const scope = { orgId, propertyId };
+  try {
+    const auth = await authenticateRequest(req);
+    if (auth.error) return sendJson(res, 401, { error: auth.error });
+    const service = createServiceClient();
+    const access = await loadUserPortalPropertyAccess(service, auth.user);
+    if (!access.canAccessProperty(orgId, propertyId)) return sendJson(res, 403, { error: "Property unavailable." });
+    const { data: property, error } = await service.from("properties").select("id")
+      .eq("org_id", orgId).eq("id", propertyId).is("deleted_at", null).maybeSingle();
+    if (error) throw error;
+    if (!property) return sendJson(res, 404, { error: "Property unavailable." });
+    const admin = isApprovedAdminEmail(auth.user.email);
+    const canAdd = admin || portalAccessCanUseRole(access, PUNCH_LIST_WORK_ROLES, orgId, propertyId);
+    const userId = auth.user.id;
+    const scoped = (table, columns) => applyScope(service.from(table).select(columns), scope).is("deleted_at", null);
+    const shots = () => scoped("shots", shotSelect() + ",is_guided,capture_kind,lifecycle_state,hidden_from_gallery");
+    const reports = () => scoped("report_packages", "id,session_id").eq("status", "ready");
+    const notes = () => scoped("guided_photo_notes", "id,shot_id,note,created_by,created_at,from_value");
+    if (req.method !== "GET") {
+      if (!canAdd) return sendJson(res, 403, { error: "Note access required." });
+      let body, note;
+      try {
+        body = await readJsonBody(req);
+        note = validateNoteText(body.note);
+      } catch { return sendJson(res, 400, { error: "Enter a note of 1–1,000 characters." }); }
+      const shotId = validateUuid(body.shotId);
+      if (!shotId) return sendJson(res, 400, { error: "Choose a Guided photo." });
+      const [shot] = await allRows(shots().eq("id", shotId));
+      if (!shot || !isGuidedNotePhoto(shot) || !(await allRows(reports().eq("session_id", shot.session_id))).length) {
+        return sendJson(res, 404, { error: "Guided photo unavailable." });
+      }
+      if (req.method === "POST") {
+        await ensureUserProfile(service, auth.user, userId);
+        const result = await service.from("guided_photo_notes").insert({
+          shot_id: shotId, org_id: orgId, property_id: propertyId, created_by: userId, note,
+        });
+        if (result.error) throw result.error;
+      } else {
+        const id = validateUuid(body.noteId);
+        if (!id || typeof body.previous !== "string") return sendJson(res, 400, { error: "Choose a note." });
+        let update = service.from("guided_photo_notes").update({ note })
+          .eq("id", id).eq("shot_id", shotId).eq("org_id", orgId).eq("property_id", propertyId)
+          .eq("note", body.previous).is("deleted_at", null);
+        if (!admin) update = update.eq("created_by", userId);
+        const result = await update.select("id").maybeSingle();
+        if (result.error) throw result.error;
+        if (!result.data) return sendJson(res, 409, { error: "Note changed or unavailable. Refresh before editing." });
+      }
+      return sendJson(res, 200, { saved: true });
+    }
+
+    const [issues, photos, packages, annotations] = await Promise.all([
+      loadPunchListRows(auth, scope, { complete: true, maxPreviewUrls: 0 }),
+      allRows(shots().eq("upload_state", "uploaded")),
+      allRows(reports()),
+      allRows(notes().order("created_at", { ascending: false })),
+    ]);
+    const ready = new Set(packages.map((pkg) => pkg.session_id));
+    const byId = new Map(photos.map((shot) => [shot.id, shot]));
+    const kind = getQueryValue(req, "kind");
+    const onlyNotes = getQueryValue(req, "annotated") === "1";
+    const rows = photoNoteRows(issues, photos.filter((shot) => ready.has(shot.session_id)), annotations,
+      { userId, admin, canAdd }).filter((row) => (!kind || row.kind === kind) && (!onlyNotes || row.notes.length));
+    const offset = Math.max(0, Number.parseInt(getQueryValue(req, "offset"), 10) || 0);
+    const page = await mapWithConcurrency(rows.slice(offset, offset + 24), 5, async (row) => {
+      const shot = byId.get(row.shotId);
+      const photo = row.reviewPhoto ||
+        (shot && !shot.hidden_from_gallery ? await signedPreviewUrlForPhoto(service, shot) : null);
+      return { ...row, photo };
+    });
+    return sendJson(res, 200, { rows: page, total: rows.length });
+  } catch {
+    return sendJson(res, 500, { error: req.method === "GET" ? "Unable to load photo notes." : "Unable to save the note." });
+  }
+}
+
 export default async function handler(req, res) {
   if (!methodAllowed(req, res, ["GET", "POST", "PATCH", "DELETE", "OPTIONS"])) return;
 
+  if (getQueryValue(req, "mode") === "notes") return handlePhotoNotes(req, res);
   if (req.method === "POST") {
     if (getQueryValue(req, "mode") === "pdf") {
       return handleGeneratePdf(req, res);

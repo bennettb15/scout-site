@@ -1,4 +1,4 @@
-import { ClipboardList, FileText, Images, Menu, UsersRound } from "lucide-react";
+import { ClipboardList, FileText, Images, Menu, Pencil, UsersRound } from "lucide-react";
 
 const BASE_LINK = "inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium shadow-sm transition-colors";
 const INACTIVE_LINK = "border-border bg-background text-foreground/75 hover:bg-slate-50 hover:text-foreground";
@@ -7,6 +7,7 @@ const ACTIVE_LINK = "border-[#1c2742] bg-[#1c2742] text-white hover:bg-[#2b3b60]
 const LINKS = [
   { id: "reports", href: "/reports", label: "Reports", Icon: FileText },
   { id: "punch-list", href: "/punch-list", label: "Punch List", Icon: ClipboardList },
+  { id: "notes", href: "/notes", label: "Notes", Icon: Pencil },
   { id: "gallery", href: "/gallery", label: "Gallery", Icon: Images },
   { id: "clients", href: "/clients", label: "Clients", Icon: UsersRound },
 ];

@@ -5,6 +5,7 @@ const ScoutCaptureTutorialsPage = lazy(() => import("./ScoutCaptureTutorialsPage
 const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 const VerifiedEmailPage = lazy(() => import("./VerifiedEmailPage"));
 const ScoutReportsPortalPage = lazy(() => import("./ScoutReportsPortalPage"));
+const NotesPage = lazy(() => import("./NotesPage"));
 const GalleryPage = lazy(() => import("./GalleryPage"));
 const ClientDetailsPage = lazy(() => import("./ClientDetailsPage"));
 const ScoutPunchListPage = lazy(() => import("./ScoutPunchListPage"));
@@ -38,6 +39,8 @@ export default function App() {
     Page = ScoutReportsPortalPage;
   } else if (pathname === "/help/scout-capture-tutorials") {
     Page = ScoutCaptureTutorialsPage;
+  } else if (pathname === "/notes") {
+    Page = NotesPage;
   } else if (pathname === "/gallery") {
     Page = GalleryPage;
   } else if (pathname === "/clients") {

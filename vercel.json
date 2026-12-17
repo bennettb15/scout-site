@@ -88,6 +88,14 @@
       "destination": "/api/admin/portal-access?mode=portalInvite"
     },
     {
+      "source": "/notes",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/notes/",
+      "destination": "/index.html"
+    },
+    {
       "source": "/punch-list",
       "destination": "/index.html"
     },
