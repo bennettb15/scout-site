@@ -4747,7 +4747,19 @@ async function handlePhotoNotes(req, res) {
       elevation: getQueryValue(req, "elevation"), detail: getQueryValue(req, "detail"),
     });
     const offset = Math.max(0, Number.parseInt(getQueryValue(req, "offset"), 10) || 0);
-    const page = await mapWithConcurrency(rows.slice(offset, offset + 24), 5, async (row) => {
+    const visibleRows = rows.slice(offset, offset + 24);
+    // Resolve only the authors of visible notes. Punch List usually supplies its own attribution.
+    const missingAuthors = visibleRows.flatMap((row) => row.notes)
+      .filter((note) => note.createdBy && !normalizeAuditEmail(note.actorEmail));
+    const emails = await loadProfileEmailMap(service, missingAuthors.map((note) => note.createdBy));
+    for (const row of visibleRows) {
+      for (const note of row.notes) {
+        const ownEmail = note.createdBy === userId ? normalizeAuditEmail(auth.user.email) : "";
+        note.actorEmail = note.createdBy === null ? "Deleted user" :
+          ownEmail || normalizeAuditEmail(note.actorEmail) || emails.get(note.createdBy) || "Author unavailable";
+      }
+    }
+    const page = await mapWithConcurrency(visibleRows, 5, async (row) => {
       const shot = byId.get(row.shotId);
       const photo = row.reviewPhoto ||
         (shot && !shot.hidden_from_gallery ? await signedPreviewUrlForPhoto(service, shot) : null);

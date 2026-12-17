@@ -60,6 +60,12 @@ test("portal handler scopes Guided writes by property, report, author and prior 
     const json = (body) => Response.json(body);
     const query = url.searchParams;
     if (table === "user") return json(profile);
+    if (table === "users_profile" && init.method === "GET") {
+      const ids = query.get("id") || "";
+      const profiles = [profile, { id: id(11), email: "field@example.org" },
+        { id: id(12), email: "manager@example.org" }];
+      return json(query.get("deleted_at") === "is.null" ? profiles.filter((p) => ids.includes(p.id)) : []);
+    }
     if (table === "org_memberships") return json([{ org_id: orgId, role: "field", access_scope: "property" }]);
     if (table === "property_access_grants") return json([{ org_id: orgId, property_id: propertyId }]);
     if (table === "properties") return json([{ id: propertyId, org_id: orgId }]);
@@ -118,6 +124,7 @@ test("portal handler scopes Guided writes by property, report, author and prior 
   assert.equal(read.code, 200);
   assert.equal(read.data.rows[0].notes[0].note, "Updated");
   assert.ok(read.data.rows[0].photo);
+  assert.equal(read.data.rows[0].notes[0].actorEmail, profile.email);
   const add = await run("POST", { observationId: issueId, note: "Loose" }, propertyId, "");
   assert.equal(add.code, 200);
   const edit = { noteId: id(22), previous: "Loose", note: "Loose hinge" };
@@ -130,6 +137,26 @@ test("portal handler scopes Guided writes by property, report, author and prior 
   assert.equal(active.shotId, flagged.id);
   assert.equal(active.flagReason, "Window");
   assert.ok(active.photo);
+  assert.equal(active.notes[0].actorEmail, profile.email);
+
+  // Notes can come from another device, be edited on the portal, or outlive the author.
+  notes.push(
+    { ...notes[0], id: id(24), created_by: id(11), from_value: "scout_capture" },
+    { ...notes[0], id: id(25), created_by: id(12) },
+    { ...notes[0], id: id(26), created_by: null },
+    { ...notes[0], id: id(27), created_by: id(13) },
+  );
+  activity.push({ ...activity[0], id: id(28), created_by: id(11), from_value: "scout_capture" });
+  const attributed = (await run("GET")).data.rows.flatMap((row) => row.notes);
+  const byId = (n) => attributed.find((item) => item.id === id(n));
+  for (const n of [24, 28]) {
+    assert.equal(byId(n).actorEmail, "field@example.org");
+    assert.equal(byId(n).fromValue, "scout_capture");
+    assert.equal(byId(n).canEdit, false);
+  }
+  assert.equal(byId(25).actorEmail, "manager@example.org");
+  assert.equal(byId(26).actorEmail, "Deleted user");
+  assert.equal(byId(27).actorEmail, "Author unavailable");
 });
 
 test("most recent detail photo carries all older notes without moving their edit targets", () => {

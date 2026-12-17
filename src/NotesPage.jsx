@@ -109,8 +109,10 @@ function NoteRow({ row, url, session, onSaved, onPreview }) {
         {row.notes.map((note) => (
           <div className="border-b py-3 last:border-0 last:pb-0" key={note.kind + ":" + note.id}>
             <div className="mb-1 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-500">
-              <span className="break-words">{note.createdBy === session.user.id ? "You" :
-                note.fromValue === "scout_capture" ? "App note" : note.actorEmail || "Portal note"} · {date(note.createdAt)}</span>
+              <span className="min-w-0 break-words">
+                <span className="font-medium text-slate-700">{note.actorEmail || "Author unavailable"}</span>
+                {" · "}{note.fromValue === "scout_capture" ? "App note" : "Portal note"} · {date(note.createdAt)}
+              </span>
               {note.canEdit && !editing && <button className="inline-flex items-center gap-1 py-1 font-medium text-blue-700" onClick={() => start(note)}>
                 <Pencil className="h-3 w-3" /> Edit
               </button>}
