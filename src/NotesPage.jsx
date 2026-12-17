@@ -144,18 +144,15 @@ function PhotoRows({ rows, session, url, reload }) {
   );
 }
 
-function DetailFilter({ label, all, options = [], value, onChange, children }) {
+function DetailFilter({ label, all, options = [], value, onChange }) {
   const id = useId();
   return (
-    <div className={children
-      ? "col-span-2 grid min-w-0 grid-cols-[subgrid] items-center"
-      : "min-w-0 max-sm:col-span-2"}>
-      <label htmlFor={id} className="col-span-full block text-sm font-medium">{label}</label>
+    <div className="min-w-0 sm:row-span-2 sm:grid sm:grid-rows-[subgrid] sm:items-center">
+      <label htmlFor={id} className="block text-sm font-medium">{label}</label>
       <select id={id} className={field} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{all}</option>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
-      {children}
     </div>
   );
 }
@@ -165,7 +162,6 @@ function PropertyNotes({ session, property, orgName }) {
   const [detail, setDetail] = useState("");
   const [statuses, setStatuses] = useState([]);
   function toggleStatus(value) {
-    setOffset(0);
     setStatuses((current) => {
       if (current.includes(value)) return current.filter((item) => item !== value);
       const next = [...current, value];
@@ -173,20 +169,35 @@ function PropertyNotes({ session, property, orgName }) {
     });
   }
   const [annotated, setAnnotated] = useState(false);
-  const [offset, setOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState(null);
   const url = "/api/punch-list?" + new URLSearchParams({
     mode: "notes", orgId: property.orgId, propertyId: property.id,
-    elevation, detail, status: statuses.join(","), offset, annotated: annotated ? "1" : "0",
+    elevation, detail, status: statuses.join(","), annotated: annotated ? "1" : "0",
   });
   const page = result?.url === url ? result.page : null;
   const error = result?.url === url ? result.error : null;
   useEffect(() => {
     const controller = new AbortController();
-    request(url, session.access_token, { signal: controller.signal })
-      .then((data) => { if (!controller.signal.aborted) setResult({ url, page: data }); })
-      .catch((err) => { if (!controller.signal.aborted) setResult({ url, error: err.message }); });
+    async function load() {
+      // Keep signed photo requests bounded, but show one list for the whole filter.
+      const rows = new Map();
+      let offset = 0;
+      while (!controller.signal.aborted) {
+        const data = await request(url + "&offset=" + offset, session.access_token, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        for (const row of data.rows) rows.set(row.id, row);
+        offset += data.rows.length;
+        const complete = offset >= data.total;
+        if (!data.rows.length && !complete) throw new Error("Unable to load all photos. Please refresh.");
+        setResult((previous) => {
+          if (!complete && previous?.url === url && previous.page?.complete) return previous;
+          return { url, page: { ...data, rows: [...rows.values()], complete } };
+        });
+        if (complete) return;
+      }
+    }
+    load().catch((err) => { if (!controller.signal.aborted) setResult({ url, error: err.message }); });
     return () => controller.abort();
   }, [session.access_token, url, refresh]);
   const reload = () => setRefresh((n) => n + 1);
@@ -194,7 +205,7 @@ function PropertyNotes({ session, property, orgName }) {
     <div className="my-5 flex flex-wrap items-center gap-3">
       <div role="group" aria-label="Photo filters" className="flex flex-wrap items-center gap-2">
         <button className={statuses.length ? button : primary} aria-pressed={!statuses.length}
-          onClick={() => { setStatuses([]); setOffset(0); }}>All photos</button>
+          onClick={() => setStatuses([])}>All photos</button>
         {statusFilters.map(([value, label]) => (
           <button key={value} className={statuses.includes(value) ? primary : button}
             aria-pressed={statuses.includes(value)} onClick={() => toggleStatus(value)}>
@@ -202,35 +213,30 @@ function PropertyNotes({ session, property, orgName }) {
           </button>
         ))}
       </div>
-      <div className="ml-auto flex flex-wrap items-center gap-2">
-        <button className={button} onClick={reload}><RefreshCw className="h-4 w-4" />Refresh</button>
-        <NotesReport property={property} token={session.access_token} url={url} disabled={!page?.total}
+      <button className={button + " ml-auto"} onClick={reload}><RefreshCw className="h-4 w-4" />Refresh</button>
+    </div>
+    <div className="mb-5 grid gap-3 sm:grid-cols-[repeat(2,minmax(0,23.625rem))_minmax(max-content,1fr)] sm:gap-y-0">
+      <DetailFilter label="Elevation" all="All elevations" options={result?.page?.options?.elevations}
+        value={elevation} onChange={setElevation} />
+      <DetailFilter label="Shot detail" all="All details" options={result?.page?.options?.details}
+        value={detail} onChange={setDetail} />
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:col-start-3 sm:row-start-2">
+        <label className="flex cursor-pointer items-center gap-2 self-stretch whitespace-nowrap text-sm">
+          <input type="checkbox" checked={annotated}
+            onChange={(e) => setAnnotated(e.target.checked)} />
+          With notes only
+        </label>
+        <NotesReport property={property} token={session.access_token} url={url} rows={page?.rows} reload={reload} disabled={!page?.complete || !page.total}
           filters={[orgName, statuses.length ? statusFilters.filter(([value]) => statuses.includes(value)).map(([, label]) => label).join(", ") : "All photos",
             page?.options?.elevations.find((v) => v.value === elevation)?.label,
             page?.options?.details.find((v) => v.value === detail)?.label, annotated && "With notes only"]} />
       </div>
     </div>
-    <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 sm:grid-cols-[repeat(2,minmax(0,23.625rem))_max-content]">
-      <DetailFilter label="Elevation" all="All elevations" options={result?.page?.options?.elevations}
-        value={elevation} onChange={(value) => { setElevation(value); setOffset(0); }} />
-      <DetailFilter label="Shot detail" all="All details" options={result?.page?.options?.details}
-        value={detail} onChange={(value) => { setDetail(value); setOffset(0); }}>
-        <label className="flex cursor-pointer items-center gap-2 self-stretch whitespace-nowrap text-sm">
-          <input type="checkbox" checked={annotated}
-            onChange={(e) => { setAnnotated(e.target.checked); setOffset(0); }} />
-          With notes only
-        </label>
-      </DetailFilter>
-    </div>
     {error ? <p role="alert" className="text-red-700">{error}</p> : !page ? <p role="status">Loading photos and notes…</p> :
       <>
         {!page.rows.length && <p>No matching photos for this property.</p>}
         <PhotoRows rows={page.rows} session={session} url={url} reload={reload} />
-        {(page.total > 24 || offset > 0) && <div className="mt-6 flex items-center justify-center gap-3 text-sm">
-          <button className={button} disabled={!offset} onClick={() => setOffset(offset - 24)}>Previous</button>
-          {offset + 1}–{offset + page.rows.length} of {page.total}
-          <button className={button} disabled={offset + 24 >= page.total} onClick={() => setOffset(offset + 24)}>Next</button>
-        </div>}
+        {!page.complete && <p role="status" className="mt-4 text-center text-sm text-slate-500">Loading more photos…</p>}
       </>}
   </>;
 }

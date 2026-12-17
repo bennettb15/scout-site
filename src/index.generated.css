@@ -379,12 +379,6 @@
   .z-\[60\] {
     z-index: 60;
   }
-  .col-span-2 {
-    grid-column: span 2 / span 2;
-  }
-  .col-span-full {
-    grid-column: 1 / -1;
-  }
   .container {
     width: 100%;
     @media (width >= 40rem) {
@@ -834,12 +828,6 @@
   }
   .grid-cols-\[2\.75rem_minmax\(0\,1fr\)\] {
     grid-template-columns: 2.75rem minmax(0,1fr);
-  }
-  .grid-cols-\[minmax\(0\,1fr\)_auto\] {
-    grid-template-columns: minmax(0,1fr) auto;
-  }
-  .grid-cols-\[subgrid\] {
-    grid-template-columns: subgrid;
   }
   .flex-col {
     flex-direction: column;
@@ -2335,14 +2323,19 @@
       --tw-enter-translate-y: -100%;
     }
   }
+  .max-\[360px\]\:hidden {
+    @media (width < 360px) {
+      display: none;
+    }
+  }
   .max-\[350px\]\:h-6 {
     @media (width < 350px) {
       height: calc(var(--spacing) * 6);
     }
   }
-  .max-sm\:col-span-2 {
+  .max-sm\:px-3 {
     @media (width < 40rem) {
-      grid-column: span 2 / span 2;
+      padding-inline: calc(var(--spacing) * 3);
     }
   }
   .sm\:sticky {
@@ -2370,6 +2363,21 @@
       grid-column: span 2 / span 2;
     }
   }
+  .sm\:col-start-3 {
+    @media (width >= 40rem) {
+      grid-column-start: 3;
+    }
+  }
+  .sm\:row-span-2 {
+    @media (width >= 40rem) {
+      grid-row: span 2 / span 2;
+    }
+  }
+  .sm\:row-start-2 {
+    @media (width >= 40rem) {
+      grid-row-start: 2;
+    }
+  }
   .sm\:mb-5 {
     @media (width >= 40rem) {
       margin-bottom: calc(var(--spacing) * 5);
@@ -2383,6 +2391,11 @@
   .sm\:flex {
     @media (width >= 40rem) {
       display: flex;
+    }
+  }
+  .sm\:grid {
+    @media (width >= 40rem) {
+      display: grid;
     }
   }
   .sm\:hidden {
@@ -2460,9 +2473,14 @@
       grid-template-columns: minmax(190px,220px) minmax(0,1fr) auto;
     }
   }
-  .sm\:grid-cols-\[repeat\(2\,minmax\(0\,23\.625rem\)\)_max-content\] {
+  .sm\:grid-cols-\[repeat\(2\,minmax\(0\,23\.625rem\)\)_minmax\(max-content\,1fr\)\] {
     @media (width >= 40rem) {
-      grid-template-columns: repeat(2,minmax(0,23.625rem)) max-content;
+      grid-template-columns: repeat(2,minmax(0,23.625rem)) minmax(max-content,1fr);
+    }
+  }
+  .sm\:grid-rows-\[subgrid\] {
+    @media (width >= 40rem) {
+      grid-template-rows: subgrid;
     }
   }
   .sm\:flex-row {
@@ -2473,6 +2491,11 @@
   .sm\:flex-wrap {
     @media (width >= 40rem) {
       flex-wrap: wrap;
+    }
+  }
+  .sm\:items-center {
+    @media (width >= 40rem) {
+      align-items: center;
     }
   }
   .sm\:items-end {
@@ -2502,6 +2525,11 @@
         margin-inline-start: calc(calc(var(--spacing) * 2) * var(--tw-space-x-reverse));
         margin-inline-end: calc(calc(var(--spacing) * 2) * calc(1 - var(--tw-space-x-reverse)));
       }
+    }
+  }
+  .sm\:gap-y-0 {
+    @media (width >= 40rem) {
+      row-gap: calc(var(--spacing) * 0);
     }
   }
   .sm\:rounded-2xl {

@@ -57,42 +57,19 @@ function Choice({ row, item, update, busy }) {
   );
 }
 
-function ReportDialog({ property, token, url, filters }) {
-  const [offset, setOffset] = useState(0);
-  const [page, setPage] = useState(null);
+function ReportDialog({ property, token, url, filters, rows, reload }) {
   const [selected, setSelected] = useState(new Map());
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [pdf, setPdf] = useState(null);
-  const [reload, setReload] = useState(0);
-  const scroll = useRef(null);
   const generation = useRef(null);
   const picks = [...selected.values()];
   const totals = [count(picks.length, "photo"), count(picks.reduce((n, v) => n + v.notes.length, 0), "note"),
     count(picks.filter((v) => v.reason).length, "description")].join(" · ");
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const target = new URL(url, window.location.href);
-    target.searchParams.set("offset", offset);
-    fetch(target, { signal: controller.signal, headers: { Authorization: "Bearer " + token } })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Unable to load photos.");
-        if (!controller.signal.aborted) setPage(data);
-      })
-      .catch((error) => { if (!controller.signal.aborted) setProblem(error.message); });
-    return () => controller.abort();
-  }, [offset, token, url, reload]);
   useEffect(() => () => generation.current?.abort(), []);
   useEffect(() => () => { if (pdf) URL.revokeObjectURL(pdf.url); }, [pdf]);
 
-  function showPage(next) {
-    setPage(null);
-    setProblem("");
-    setOffset(next);
-    scroll.current?.scrollTo(0, 0);
-  }
   function change(row, patch) {
     setProblem("");
     setSelected((old) => {
@@ -112,7 +89,6 @@ function ReportDialog({ property, token, url, filters }) {
     try {
       const target = new URL(url, window.location.href);
       target.searchParams.set("mode", "notes-report");
-      target.searchParams.delete("offset");
       const response = await fetch(target, {
         method: "POST", signal: controller.signal,
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
@@ -144,20 +120,13 @@ function ReportDialog({ property, token, url, filters }) {
           : "Select notes or issue descriptions to include their photos. You can also select a photo alone. The PDF omits author labels."}</Dialog.Description>
       </div>
       {pdf ? <iframe src={pdf.url} title="PDF preview" className="min-h-0 w-full flex-1 border-0" /> :
-        <div ref={scroll} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:px-6">
-          {!page && !problem && <p role="status">Loading photos…</p>}
-          {page && !page.total && <p>No photos match these filters.</p>}
-          {page?.rows.map((row) => <Choice busy={busy} key={row.reportKey} row={row} item={selected.get(row.reportKey)}
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:px-6">
+          {rows.map((row) => <Choice busy={busy} key={row.reportKey} row={row} item={selected.get(row.reportKey)}
             update={(patch) => change(row, patch)} />)}
-          {page && (page.total > 24 || offset > 0) && <div className="flex items-center justify-center gap-3 text-sm">
-            <button className={secondary} disabled={!offset || busy} onClick={() => showPage(offset - 24)}>Previous</button>
-            {offset + 1}–{offset + page.rows.length} of {page.total}
-            <button className={secondary} disabled={offset + 24 >= page.total || busy} onClick={() => showPage(offset + 24)}>Next</button>
-          </div>}
         </div>}
       <div className="border-t bg-white p-4 sm:px-6">
         {problem && <div role="alert" className="mb-2 text-sm text-red-700">{problem}{" "}
-          <button className="underline" onClick={() => { setSelected(new Map()); showPage(0); setReload((v) => v + 1); }}>Reload and clear selections</button>
+          <Dialog.Close className="underline" onClick={reload}>Close and refresh Notes</Dialog.Close>
         </div>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span aria-live="polite" className="text-sm font-medium">{totals}</span>
@@ -167,7 +136,7 @@ function ReportDialog({ property, token, url, filters }) {
             <a href={pdf.url} download={pdf.name} className={action}><Download className="size-4" />Download PDF</a>
           </div> : <div className="flex gap-2">
             <Dialog.Close className={secondary}>Cancel</Dialog.Close>
-            <button className={action} disabled={!picks.length || busy || !page} onClick={preview}>
+            <button className={action} disabled={!picks.length || busy} onClick={preview}>
               {busy ? "Preparing PDF…" : "Preview PDF"}
             </button>
           </div>}
@@ -177,10 +146,10 @@ function ReportDialog({ property, token, url, filters }) {
   </Dialog.Portal>;
 }
 
-export default function NotesReport({ property, token, url, filters, disabled }) {
+export default function NotesReport({ property, token, url, filters, rows, reload, disabled }) {
   const [open, setOpen] = useState(false);
   return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <Dialog.Trigger disabled={disabled} className={action}><FileText className="size-4" />Generate report</Dialog.Trigger>
-    {open && <ReportDialog property={property} token={token} url={url} filters={filters} />}
+    <Dialog.Trigger disabled={disabled} className={action + " max-sm:px-3"}><FileText className="size-4 max-[360px]:hidden" />Generate report</Dialog.Trigger>
+    {open && rows && <ReportDialog property={property} token={token} url={url} filters={filters} rows={rows} reload={reload} />}
   </Dialog.Root>;
 }
