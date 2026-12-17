@@ -28,7 +28,7 @@ import {
 import { fieldResolutionStateFromActivity, latestStatusOverride, normalizedExplicitStatus, packageTimestamp } from "../api-lib/punchListStatus.js";
 import { shouldWriteWorkflowActivity } from "../api-lib/punchListWorkflow.js";
 import { requiresFieldResolutionReview } from "../api-lib/resolutionReviewPolicy.js";
-import { buildNotesReport, reportNoteKey, reportRowKey, selectReportRows } from "../api-lib/notesReport.js";
+import { buildNotesReport, reportRowKey, filteredReportRows, notesCoverShot } from "../api-lib/notesReport.js";
 import { filterPhotoNotes, latestDetailRows, photoNoteOptions } from "../api-lib/photoNotes.js";
 import { mapWithConcurrency } from "../api-lib/mapWithConcurrency.js";
 import { loadActiveAttributionEmails } from "../api-lib/activeAttributionEmails.js";
@@ -4675,19 +4675,19 @@ export function photoNoteRows(issues, photos, notes, { userId, admin, canAdd, pa
   return latestDetailRows([...guided, ...issueRows], photos).filter((row) => !retired.has(row.id));
 }
 
-async function sendNotesReport(req, res, { service, auth, orgId, propertyId, property, rows, photoFor }) {
+async function sendNotesReport(req, res, { service, auth, orgId, propertyId, property, rows, photoFor, coverShot }) {
   let body;
   try {
     body = await readJsonBody(req);
   } catch {
-    return sendJson(res, 400, { error: "Invalid report selection." });
+    return sendJson(res, 400, { error: "Invalid report request." });
   }
-  if (!Array.isArray(body?.choices) || !body.choices.length) {
-    return sendJson(res, 400, { error: "Select a photo or note for the report." });
+  if (!Array.isArray(body?.keys) || !body.keys.length) {
+    return sendJson(res, 400, { error: "No photos match these filters." });
   }
-  const selected = selectReportRows(rows, body.choices);
+  const selected = filteredReportRows(rows, body.keys);
   if (!selected) return sendJson(res, 409, {
-    error: "A selected photo, reason or note has changed. Refresh Notes and review your selection.",
+    error: "Photos or notes have changed. Refresh Notes before generating the report.",
   });
 
   const sources = new Map(rows.map((row) => [row.id, row]));
@@ -4702,14 +4702,19 @@ async function sendNotesReport(req, res, { service, auth, orgId, propertyId, pro
     item.image = await imageBufferFromUrl(url, limit);
   });
   if (selected.some((row) => !row.image)) {
-    return sendJson(res, 409, { error: "A selected photo is unavailable. Refresh Notes or remove it from the report." });
+    return sendJson(res, 409, { error: "A photo is unavailable. Refresh Notes or narrow your photo filters." });
   }
+  const coverRow = coverShot && selected.find((item) => item.shotId === coverShot.id && !sources.get(item.id).reviewPhoto);
+  const coverImage = coverRow?.image || (coverShot &&
+    await imageBufferFromUrl(await signedPreviewUrlForPhoto(service, coverShot), limit));
   const context = { property: toProperty(property) };
   const pdf = await buildNotesReport({
+    coverImage, coverCapturedAt: coverShot?.captured_at || coverShot?.created_at,
+    coverStatus: coverRow?.status || (coverShot?.is_flagged ? statusFromLatestShot(coverShot) : null),
     rows: selected, name: truncatedLine(propertyName(context)), address: truncatedLine(propertyAddress(context)),
     orgName: truncatedLine(org.data.name), logo, scoutLogo: scoutLogoPath(),
   });
-  if (pdf.length > 4_300_000) return sendJson(res, 413, { error: "This PDF is too large. Select fewer photos or notes." });
+  if (pdf.length > 4_300_000) return sendJson(res, 413, { error: "This PDF is too large. Narrow the photo filters and try again." });
   const access = await loadUserPortalPropertyAccess(service, auth.user);
   if (!access.canAccessProperty(orgId, propertyId)) return sendJson(res, 403, { error: "Property unavailable." });
   res.setHeader("Cache-Control", "private, no-store");
@@ -4799,7 +4804,10 @@ async function handlePhotoNotes(req, res) {
         (shot && !shot.hidden_from_gallery ? signedPreviewUrlForPhoto(service, shot) : null);
     };
     if (report) {
-      return await sendNotesReport(req, res, { service, auth, orgId, propertyId, property, rows, photoFor });
+      return await sendNotesReport(req, res, {
+        service, auth, orgId, propertyId, property, rows, photoFor,
+        coverShot: notesCoverShot(photos, packages),
+      });
     }
     const offset = Math.max(0, Number.parseInt(getQueryValue(req, "offset"), 10) || 0);
     const visibleRows = rows.slice(offset, offset + 24);
@@ -4814,12 +4822,9 @@ async function handlePhotoNotes(req, res) {
           ownEmail || normalizeAuditEmail(note.actorEmail) || emails.get(note.createdBy) || "Author unavailable";
       }
     }
-    const page = await mapWithConcurrency(visibleRows, 5, async (row) => {
-      return {
-        ...row, photo: await photoFor(row), reportKey: reportRowKey(row),
-        notes: row.notes.map((note) => ({ ...note, reportKey: reportNoteKey(note) })),
-      };
-    });
+    const page = await mapWithConcurrency(visibleRows, 5, async (row) => ({
+      ...row, photo: await photoFor(row), reportKey: reportRowKey(row),
+    }));
     return sendJson(res, 200, { rows: page, total: rows.length, options: photoNoteOptions(details) });
   } catch {
     if (report) return sendJson(res, 500, { error: "Unable to create the report. Please try again." });

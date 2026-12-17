@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { buildNotesReport, reportRowKey, reportNoteKey, selectReportRows } from "../api-lib/notesReport.js";
+import { buildNotesReport, reportRowKey, filteredReportRows, notesCoverShot } from "../api-lib/notesReport.js";
 import { filterPhotoNotes } from "../api-lib/photoNotes.js";
 
 const shared = { id: "1", shotId: "old", kind: "Guided", note: "Selected text",
@@ -10,38 +10,40 @@ const internal = { ...shared, kind: "Active Issue", note: "Office only" };
 const row = { id: "current", shotId: "current-shot", status: "pending_review", angleIndex: 1,
   detailType: "Roof", building: "A", elevation: "North", flagReason: "Pending review text",
   reviewPhoto: "https://example.org/photo.jpg?token=original", notes: [internal, shared] };
-const choice = { key: reportRowKey(row), notes: [reportNoteKey(shared)], reason: false };
+const key = reportRowKey(row);
 
-test("only explicitly selected text is exported, even with mixed history and matching IDs", () => {
-  const [item] = selectReportRows([row], [{ ...choice, image: "malicious", note: "untrusted" }]);
+test("all notes, including older visits and matching IDs, appear without author metadata", () => {
+  const [item] = filteredReportRows([row], [key]);
   assert.equal(item.shotId, row.shotId);
-  assert.deepEqual(item.notes, [{ text: shared.note, createdAt: shared.createdAt }]);
-  assert.equal(item.reason, "");
-  assert.doesNotMatch(JSON.stringify(item), /@|Office only|Pending review text|token|malicious|untrusted/);
-  const [reason] = selectReportRows([row], [{ ...choice, notes: [], reason: true }]);
-  assert.equal(reason.reason, row.flagReason);
-  assert.deepEqual(reason.notes, []);
-  const [photo] = selectReportRows([row], [{ ...choice, notes: [] }]);
+  assert.deepEqual(item.notes, row.notes.map((n) => ({ text: n.note, createdAt: n.createdAt })));
+  assert.equal(item.reason, row.flagReason);
+  assert.doesNotMatch(JSON.stringify(item), /@|actorEmail|token/);
+  const empty = { ...row, notes: [], flagReason: null };
+  const [photo] = filteredReportRows([empty], [reportRowKey(empty)]);
   assert.equal(photo.reason, "");
   assert.deepEqual(photo.notes, []);
 });
 
-test("rejects changes to the selected text, photo, status, or filters without rejecting refreshed signatures", () => {
+test("use the complete filtered set and reject changed photos or notes, ignoring signature renewal", () => {
   for (const changed of [
-    { notes: [internal] }, { notes: [{ ...shared, note: "Private revision" }] },
+    { notes: [internal] }, { notes: [internal, { ...shared, note: "Edited" }] },
+    { notes: [...row.notes, { ...shared, id: "new" }] },
     { shotId: "retake" }, { status: "resolved" }, { flagReason: "Changed reason" },
     { reviewPhoto: "https://example.org/different.jpg" }, { angleIndex: 2 },
-  ]) assert.equal(selectReportRows([{ ...row, ...changed }], [choice]), null);
-  assert.ok(selectReportRows([{ ...row, reviewPhoto: "https://example.org/photo.jpg?token=new" }], [choice]));
-  assert.equal(selectReportRows(filterPhotoNotes([row], { elevation: "South" }), [choice]), null);
-  assert.equal(selectReportRows([row], [choice, choice]), null);
-  assert.equal(selectReportRows([row], [{ ...choice, notes: [...choice.notes, ...choice.notes] }]), null);
-  assert.equal(selectReportRows([row], []), null);
+  ]) assert.equal(filteredReportRows([{ ...row, ...changed }], [key]), null);
+  assert.ok(filteredReportRows([{ ...row, reviewPhoto: "https://example.org/photo.jpg?token=new" }], [key]));
+  const other = { ...row, id: "2", elevation: "South" };
+  const both = [row, other];
+  assert.equal(filteredReportRows(both, [key]), null);
+  assert.equal(filteredReportRows(both, [key, key]), null);
+  assert.equal(filteredReportRows([row], []), null);
+  const filtered = filterPhotoNotes(both, { elevation: "North" });
+  assert.deepEqual(filteredReportRows(filtered, [key]).map((r) => r.id), [row.id]);
 });
 
-test("reports can span multiple Notes pages and sort angles numerically", () => {
+test("reports include every batch of notes and sort angles numerically", () => {
   const rows = Array.from({length: 51}, (_, i) => ({ ...row, angleIndex: 51 - i, id: String(i), shotId: String(i) }));
-  const result = selectReportRows(rows, rows.map((item) => ({ key: reportRowKey(item), notes: [], reason: false })));
+  const result = filteredReportRows(rows, rows.map(reportRowKey));
   assert.deepEqual(result.map((item) => item.angleIndex), rows.map((_, i) => i + 1));
 });
 
@@ -52,6 +54,36 @@ test("long dated notes with hard breaks and long words flow onto continuation pa
     rows: [{ ...row, image, notes }, { ...row, status: "resolved", notes: [], image }],
     name: "Sample", address: "1 Sample Way", orgName: "Example", logo: image, scoutLogo: image,
   });
-  assert.ok((pdf.toString("latin1").match(/\/Type \/Page\b/g) || []).length > 2);
+  assert.ok((pdf.toString("latin1").match(/\/Type \/Page\b/g) || []).length > 3);
   assert.ok(pdf.length < 4_300_000);
+});
+
+test("short landscape photos still print two per page, with a final single for odd counts", async () => {
+  const image = await sharp({ create: { width: 300, height: 70, channels: 3, background: "white" } }).jpeg().toBuffer();
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    const pdf = await buildNotesReport({
+      rows: Array.from({ length: n }, () => ({ ...row, notes: [], image })),
+      name: "Sample", address: "1 Sample Way", orgName: "Example", scoutLogo: image,
+    });
+    assert.equal(pdf.toString("latin1").match(/\/Type \/Page\b/g).length, 2 + Math.ceil(n / 2));
+  }
+});
+
+test("cover uses the first available Overview of the latest ready visit with one", () => {
+  const visits = ["first", "second", "third"].map((session_id, i) =>
+    ({ session_id, session_completed_at: `2026-12-0${i + 1}T12:00:00Z` }));
+  const photo = { id: "hero", session_id: "second", detail_type: "Overview",
+    captured_at: "2026-12-02T11:00:00Z", upload_state: "uploaded" };
+  const rows = [
+    { ...photo, id: "other", session_id: "first" },
+    { ...photo, id: "later", captured_at: "2026-12-02T11:01:00Z" },
+    { ...photo, id: "detail", detail_type: "Entry", session_id: "third" },
+    { ...photo, id: "hidden", hidden_from_gallery: true, session_id: "third" },
+    { ...photo, id: "replaced", lifecycle_state: "superseded", session_id: "third" },
+    { ...photo, id: "draft", session_id: "draft" },
+    photo,
+  ];
+  assert.equal(notesCoverShot(rows, visits).id, "hero");
+  assert.equal(notesCoverShot(rows, visits.slice(0, 1)).id, "other");
+  assert.equal(notesCoverShot(rows, visits.slice(-1)), null);
 });

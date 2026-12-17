@@ -165,14 +165,12 @@ test("portal handler scopes Guided writes by property, report, author and prior 
   assert.equal(byId(26).actorEmail, "Deleted user");
   assert.equal(byId(27).actorEmail, "Author unavailable");
 
-  const choices = result.data.rows.map((row) => ({
-    key: row.reportKey, notes: [row.notes[0].reportKey], reason: Boolean(row.flagReason),
-  }));
-  const generate = (selection, property = propertyId) => run("POST", { choices: selection }, property, "notes-report");
-  assert.equal((await generate(choices, id(11))).code, 403);
+  const keys = (await run("GET")).data.rows.map((row) => row.reportKey);
+  const generate = (values, property = propertyId) => run("POST", { keys: values }, property, "notes-report");
+  assert.equal((await generate(keys, id(11))).code, 403);
   assert.equal((await generate([])).code, 400);
-  assert.equal((await generate([{ ...choices[0], notes: choices[1].notes }])).code, 409);
-  const report = await generate(choices);
+  assert.equal((await generate(keys.slice(1))).code, 409);
+  const report = await generate(keys);
   assert.equal(report.code, 200, report.data?.error);
   assert.equal(report.headers["Content-Type"], "application/pdf");
   assert.match(report.headers["Cache-Control"], /no-store/);
@@ -180,10 +178,10 @@ test("portal handler scopes Guided writes by property, report, author and prior 
   assert.equal(notes.length, 5);
   assert.equal(activity.length, 2);
   unavailable = true;
-  assert.equal((await generate(choices)).code, 409);
+  assert.equal((await generate(keys)).code, 409);
   unavailable = false;
   notes[0].note = "Edited while selecting";
-  assert.equal((await generate(choices)).code, 409);
+  assert.equal((await generate(keys)).code, 409);
 });
 
 test("most recent detail photo carries all older notes without moving their edit targets", () => {
