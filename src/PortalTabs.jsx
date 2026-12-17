@@ -1,4 +1,6 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import AccountMenu from "./components/AccountMenu";
+import PortalNavigation from "./components/PortalNavigation";
 import { supabase } from "./lib/supabaseClient";
 import { clearPortalSelection, readPortalContext } from "./lib/portalContext";
 import { PortalContext } from "./lib/usePortalTab";
@@ -22,8 +24,40 @@ export default function PortalTabs() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  if (session === undefined) return <p role="status">Checking session…</p>;
+  if (session === undefined) return <PortalLoading />;
   return <Workspace key={session?.user.id || "guest"} session={session} />;
+}
+
+function PortalLoading() {
+  return <p role="status" className="portal-loading py-8 text-center text-sm text-slate-500">Loading…</p>;
+}
+
+function PortalHeader({ path, session, admin }) {
+  const headerRef = useRef(null);
+  useLayoutEffect(() => {
+    // Keep Gallery's sticky download controls below the nav, even if it wraps.
+    const header = headerRef.current;
+    const updateHeight = () => header.parentElement.style.setProperty("--portal-header-height", header.offsetHeight + "px");
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <header ref={headerRef} className="border-b border-border bg-background/95 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 max-[350px]:px-3 sm:flex-wrap sm:gap-3 sm:py-4 lg:flex-nowrap md:px-6">
+        <a href="/" className="inline-flex shrink-0 items-center">
+          <img src="/Scout Only Logo Navy Dark NEW.png" alt="SCOUT" width="1480" height="353"
+            className="h-7 w-auto object-contain max-[350px]:h-6 sm:h-10 md:h-11" loading="eager" />
+        </a>
+        <div className="flex shrink-0 items-center gap-2">
+          <PortalNavigation active={path.slice(1)} />
+          {session && <AccountMenu onSignOut={() => supabase.auth.signOut()} canOpenAdmin={admin} />}
+        </div>
+      </div>
+    </header>
+  );
 }
 
 function Workspace({ session }) {
@@ -94,20 +128,25 @@ function Workspace({ session }) {
     };
   }, [tabs.path, current, token, invalidate]);
 
-  return Object.entries(tabs.views).map(([path, view]) => (
-    <PortalPage key={path + ":" + view.key} path={path} active={path === tabs.path}
-      session={session} admin={admin} reads={reads} invalidate={invalidate} revision={view.revision}
-      setAdminRevision={setAdminRevision} />
-  ));
+  return (
+    <div className="portal-workspace min-h-screen bg-slate-50 text-foreground">
+      <PortalHeader path={tabs.path} session={session} admin={admin} />
+      {Object.entries(tabs.views).map(([path, view]) => (
+        <PortalPage key={path + ":" + view.key} path={path} active={path === tabs.path}
+          session={session} reads={reads} invalidate={invalidate} revision={view.revision}
+          setAdminRevision={setAdminRevision} />
+      ))}
+    </div>
+  );
 }
 
 // Avoid rendering every visited page when just the active one changes.
-const PortalPage = memo(function PortalPage({ path, active, session, admin, reads, invalidate, revision, setAdminRevision }) {
+const PortalPage = memo(function PortalPage({ path, active, session, reads, invalidate, revision, setAdminRevision }) {
   const Page = pages[path];
   return <div hidden={!active} data-portal-page={path}>
-    <PortalContext.Provider value={{ active, session, canOpenAdmin: admin, reads, invalidate,
+    <PortalContext.Provider value={{ active, session, reads, invalidate,
       revision, refresh: () => { setAdminRevision((n) => n + 1); invalidate(path); } }}>
-      <Suspense fallback={<p role="status">Loading…</p>}><Page /></Suspense>
+      <Suspense fallback={<PortalLoading />}><Page /></Suspense>
     </PortalContext.Provider>
   </div>;
 }, (before, after) => !before.active && !after.active);

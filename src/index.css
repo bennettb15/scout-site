@@ -2,6 +2,7 @@
 
 @source "../index.html";
 @source "./App.jsx";
+@source "./PortalTabs.jsx";
 @source "./AccountPage.jsx";
 @source "./ClientDetailsPage.jsx";
 @source "./PrivacyPage.jsx";
@@ -42,6 +43,21 @@
   position: sticky;
   top: 0;
   z-index: 40;
+}
+
+/* Moving between short and tall tabs must not shift the centered header. */
+html:has(.portal-workspace) {
+  scrollbar-gutter: stable;
+}
+
+/* Announce loading right away, but only show it on slower connections. */
+.portal-loading {
+  animation: portal-loading 0s 300ms backwards;
+}
+
+@keyframes portal-loading {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @custom-variant dark (&:is(.dark *));

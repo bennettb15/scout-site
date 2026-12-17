@@ -1,8 +1,6 @@
 import { usePortalTab } from "./lib/usePortalTab";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, RefreshCw, SlidersHorizontal } from "lucide-react";
-import AccountMenu from "./components/AccountMenu";
-import PortalNavigation from "./components/PortalNavigation";
 import { supabase } from "./lib/supabaseClient";
 import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import { allDatePhotosSelected, filterGalleryPhotos, galleryDayKey, galleryPhotoStatus, gallerySessionDate, photoDateLabel, selectedGalleryPhotos, uniquePropertySessions, updateDatePhotoSelection } from "./lib/galleryData";
@@ -36,7 +34,7 @@ async function getJson(reads, url, signal) {
 }
 
 export default function GalleryPage() {
-  const { session, canOpenAdmin, reads, revision, refresh } = usePortalTab();
+  const { session, reads, revision, refresh } = usePortalTab();
   const [requestedId] = useState(() => new URLSearchParams(window.location.search).get("propertyId"));
   const lastScope = useRef("");
   const [email, setEmail] = useState("");
@@ -63,18 +61,6 @@ export default function GalleryPage() {
   const [viewer, setViewer] = useState(null);
   const requestedPhotos = useRef(new Set());
   const dateSelectionController = useRef(null);
-  const headerRef = useRef(null);
-  const [headerHeight, setHeaderHeight] = useState(77);
-
-  useEffect(() => {
-    const header = headerRef.current;
-    if (!header) return;
-    const updateHeight = () => setHeaderHeight(header.getBoundingClientRect().height);
-    updateHeight();
-    const observer = new ResizeObserver(updateHeight);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     if (!session?.access_token) {
@@ -340,18 +326,7 @@ export default function GalleryPage() {
   }
 
   return (
-    <div className="gallery-page" style={{ "--gallery-header-height": `${headerHeight}px` }}>
-      <header ref={headerRef} className="border-b border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:flex-wrap sm:gap-3 sm:py-4 lg:flex-nowrap md:px-6">
-          <a href="/" className="inline-flex items-center">
-            <img src="/Scout Only Logo Navy Dark NEW.png" alt="SCOUT" className="h-7 w-auto object-contain max-[350px]:h-6 sm:h-10 md:h-11" loading="eager" />
-          </a>
-          <div className="flex shrink-0 items-center gap-2">
-            <PortalNavigation active="gallery" />
-            {session && <AccountMenu onSignOut={() => supabase?.auth.signOut()} canOpenAdmin={canOpenAdmin} />}
-          </div>
-        </div>
-      </header>
+    <div className="gallery-page">
       <main className="gallery-main">
         <div className="gallery-intro">
           <p className="gallery-eyebrow">Client Portal / Gallery</p>

@@ -2409,6 +2409,11 @@
       height: calc(var(--spacing) * 6);
     }
   }
+  .max-\[350px\]\:px-3 {
+    @media (width < 350px) {
+      padding-inline: calc(var(--spacing) * 3);
+    }
+  }
   .max-sm\:px-3 {
     @media (width < 40rem) {
       padding-inline: calc(var(--spacing) * 3);
@@ -2974,6 +2979,20 @@
   position: sticky;
   top: 0;
   z-index: 40;
+}
+html:has(.portal-workspace) {
+  scrollbar-gutter: stable;
+}
+.portal-loading {
+  animation: portal-loading 0s 300ms backwards;
+}
+@keyframes portal-loading {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 :root {
   --radius: 0.625rem;

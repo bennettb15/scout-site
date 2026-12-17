@@ -2,13 +2,10 @@ import { usePortalTab } from "./lib/usePortalTab";
 import { memo, useCallback, useEffect, useId, useState } from "react";
 import { ChevronDown, Pencil, Plus, RefreshCw } from "lucide-react";
 import { filterPhotoNotes } from "../api-lib/photoNotes.js";
-import { supabase } from "./lib/supabaseClient";
 import { formatPortalPropertyLabel } from "./lib/portalAccessDisplay";
 import { readPortalContext, selectPortalOrganizationId, writePortalContext } from "./lib/portalContext";
-import PortalNavigation from "./components/PortalNavigation";
 import { FlagReason, PhotoStatusBadge, PhotoViewer } from "./components/PhotoViewer";
 import NotesReport from "./components/NotesReport";
-import AccountMenu from "./components/AccountMenu";
 
 const button = "inline-flex items-center justify-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
 const primary = "rounded-lg bg-[#1c2742] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2b3b60] disabled:opacity-50";
@@ -321,17 +318,8 @@ function NotesWorkspace({ session }) {
 }
 
 export default function NotesPage() {
-  const { session, canOpenAdmin } = usePortalTab();
-  return <div className="min-h-screen bg-slate-50 text-[#1c2742]">
-    <header className="border-b bg-white">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
-        <a href="/"><img className="h-7 sm:h-10" src="/Scout Only Logo Navy Dark NEW.png" alt="SCOUT" /></a>
-        <div className="flex items-center gap-2">
-          <PortalNavigation active="notes" />
-          {session && <AccountMenu canOpenAdmin={canOpenAdmin} onSignOut={() => supabase.auth.signOut()} />}
-        </div>
-      </div>
-    </header>
+  const { session } = usePortalTab();
+  return <div className="text-[#1c2742]">
     <main className="mx-auto max-w-6xl px-4 py-8">
       <h1 className="mb-5 text-3xl font-semibold tracking-tight">Notes</h1>
       {session ? <NotesWorkspace key={session.user.id} session={session} /> :

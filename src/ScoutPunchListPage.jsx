@@ -21,8 +21,6 @@ import {
   X,
 } from "lucide-react";
 import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
-import AccountMenu from "./components/AccountMenu";
-import PortalNavigation from "./components/PortalNavigation";
 import { ReportPreviewButton } from "./components/ReportPreview";
 import { fetchReportPdf, reportBlob } from "./lib/reportPdf";
 import ReviewedReportsControl from "./components/ReviewedReportsControl";
@@ -35,14 +33,6 @@ import {
 } from "./lib/punchListSummary";
 import { canReviewCompletionForPunchListRow } from "../api-lib/punchListPermissions";
 import { photoFlagReason } from "./lib/punchListPhotoPreview";
-
-const BRAND = {
-  siteTitle: "Punch List | SCOUT",
-  brandNavy: "#1C2742",
-  logos: {
-    wordmarkOnly: "/Scout Only Logo Navy Dark NEW.png",
-  },
-};
 
 const ALL = "all";
 const TAB_OPEN = "open";
@@ -5027,7 +5017,7 @@ function ImagePreviewModal({ target, onClose }) {
 }
 
 export default function ScoutPunchListPage() {
-  const { session, canOpenAdmin, reads, invalidate, active } = usePortalTab(() => {
+  const { session, reads, invalidate, active } = usePortalTab(() => {
     if (!session || !filtersReady) return;
     clearPunchListCaches();
     loadPunchListFilters(session, { force: true, quiet: true });
@@ -5420,39 +5410,6 @@ export default function ScoutPunchListPage() {
       setAuthError(error.message || "Unable to sign in.");
       return;
     }
-  }
-
-  async function handleSignOut() {
-    clearPunchListCaches();
-    await supabase?.auth.signOut();
-    setRows([]);
-    setOrgOptions([]);
-    setAllPropertyOptions([]);
-    setMasterTradeOptions([]);
-    setCanAddTradeOption(false);
-    setSelectedOrgId("");
-    setSelectedPropertyId("");
-    setSelectedElevation(ALL);
-    setSelectedDetail(ALL);
-    setLoadedRowsScope({ orgId: "", propertyId: "" });
-    setLastRefreshedAt(null);
-    setManualRefreshing(false);
-    setNoteDrafts({});
-    setNoteEditDrafts({});
-    setNoteSavingId("");
-    setNoteEditingId("");
-    setNoteDeletingId("");
-    setCompletionDrafts({});
-    setCompletionSavingId("");
-    setCompletionReviewSavingKey("");
-    setWorkflowSavingKey("");
-    setActiveNoteRowId("");
-    setActiveCompletionRowId("");
-    setActiveHistoryRowId("");
-    setCompletionPromptRowId("");
-    setActiveNoteEditId("");
-    setReportModalOpen(false);
-    setReportSelectedTrades({});
   }
 
   async function handleRefresh() {
@@ -6339,28 +6296,8 @@ export default function ScoutPunchListPage() {
     baseFilteredRows.length > 0;
 
   return (
-    <div
-      style={{ "--brand": BRAND.brandNavy, "--brand-ink": "#23243A" }}
-      className="min-h-screen bg-slate-50 text-foreground"
-    >
+    <>
       <style>{PUNCH_LIST_STYLES}</style>
-      <header className="border-b border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:flex-wrap sm:gap-3 sm:py-4 lg:flex-nowrap md:px-6">
-          <a href="/" className="inline-flex items-center">
-            <img
-              src={BRAND.logos.wordmarkOnly}
-              alt="SCOUT"
-              className="h-7 w-auto object-contain max-[350px]:h-6 sm:h-10 md:h-11"
-              loading="eager"
-            />
-          </a>
-          <div className="flex shrink-0 items-center gap-2">
-            <PortalNavigation active="punch-list" />
-            {session && <AccountMenu onSignOut={handleSignOut} canOpenAdmin={canOpenAdmin} />}
-          </div>
-        </div>
-      </header>
-
       <main className="mx-auto w-full max-w-6xl px-4 py-8 md:px-6">
         <div className="mb-6">
           <div>
@@ -6849,6 +6786,6 @@ export default function ScoutPunchListPage() {
         onClose={() => setCompletionPromptRowId("")}
         completionSaving={completionPromptRow ? completionSavingId === completionPromptRow.id : false}
       />
-    </div>
+    </>
   );
 }

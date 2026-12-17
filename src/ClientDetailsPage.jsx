@@ -10,8 +10,6 @@ import {
   saveClientContactChanges,
   saveClientNameChange,
 } from "./lib/clientContactChanges";
-import AccountMenu from "./components/AccountMenu";
-import PortalNavigation from "./components/PortalNavigation";
 
 const BRAND_NAVY = "#1C2742";
 
@@ -248,7 +246,7 @@ function MobileClientRow({ property, session, draft, saving, onDraftChange, onSa
 }
 
 export default function ClientDetailsPage() {
-  const { session, canOpenAdmin, reads, revision, invalidate, refresh } = usePortalTab();
+  const { session, reads, revision, invalidate, refresh } = usePortalTab();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -426,28 +424,8 @@ export default function ClientDetailsPage() {
     }
   }
 
-  async function handleSignOut() {
-    setDrafts({});
-    setProperties([]);
-    setOrgs([]);
-    setOrgId("");
-    setSaveStatus("");
-    setSaveError("");
-    setNameSaveNotice(null);
-    await supabase.auth.signOut();
-  }
-
   return (
-    <div style={{ "--brand": BRAND_NAVY }} className="min-h-screen bg-slate-50 text-foreground">
-      <header className="border-b border-border bg-background/95">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:flex-wrap sm:gap-3 sm:py-4 lg:flex-nowrap md:px-6">
-          <a href="/"><img src="/Scout Only Logo Navy Dark NEW.png" alt="SCOUT" className="h-7 w-auto max-[350px]:h-6 sm:h-10" /></a>
-          <div className="flex shrink-0 items-center gap-2">
-            <PortalNavigation active="clients" />
-            {session && <AccountMenu onSignOut={handleSignOut} canOpenAdmin={canOpenAdmin} />}
-          </div>
-        </div>
-      </header>
+    <>
       <main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-6">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-4 sm:mb-5">
           <div>
@@ -565,6 +543,6 @@ export default function ClientDetailsPage() {
           </>
         )}
       </main>
-    </div>
+    </>
   );
 }

@@ -15,8 +15,6 @@ import {
   X,
 } from "lucide-react";
 import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
-import AccountMenu from "./components/AccountMenu";
-import PortalNavigation from "./components/PortalNavigation";
 import TenantComparisonControl from "./components/TenantComparisonControl";
 import {
   readPortalContext,
@@ -33,14 +31,6 @@ import {
   filterReportPackagesByAllowedProperties,
   filterReportPackagesBySelectedProperty,
 } from "./lib/reportPortalFilters";
-
-const BRAND = {
-  siteTitle: "Reports | SCOUT",
-  brandNavy: "#1C2742",
-  logos: {
-    wordmarkOnly: "/Scout Only Logo Navy Dark NEW.png",
-  },
-};
 
 const REPORT_LABELS = {
   property_report: "Property Report",
@@ -229,7 +219,7 @@ export default function ScoutReportsPortalPage() {
     () => new URLSearchParams(window.location.search).get("orgId") || "",
     []
   );
-  const { session, canOpenAdmin, active, reads, refresh } = usePortalTab(() => {
+  const { session, active, reads, refresh } = usePortalTab(() => {
     if (!session) return;
     loadOrgs(session, true);
     if (selectedOrgId) loadReports(session, { orgId: selectedOrgId, history: dateFilter, force: true, quiet: true });
@@ -507,14 +497,6 @@ export default function ScoutReportsPortalPage() {
     if (error) {
       setAuthError(error.message || "Unable to sign in.");
     }
-  }
-
-  async function handleSignOut() {
-    await supabase?.auth.signOut();
-    setPackages([]);
-    setOrgs([]);
-    setSelectedOrgId("");
-    setSelectedPropertyId(ALL_PROPERTIES);
   }
 
   async function handleDownload(file) {
@@ -1222,27 +1204,7 @@ export default function ScoutReportsPortalPage() {
   ]);
 
   return (
-    <div
-      style={{ "--brand": BRAND.brandNavy, "--brand-ink": "#23243A" }}
-      className="min-h-screen bg-slate-50 text-foreground"
-    >
-      <header className="border-b border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:flex-wrap sm:gap-3 sm:py-4 lg:flex-nowrap md:px-6">
-          <a href="/" className="inline-flex items-center">
-            <img
-              src={BRAND.logos.wordmarkOnly}
-              alt="SCOUT"
-              className="h-7 w-auto object-contain max-[350px]:h-6 sm:h-10 md:h-11"
-              loading="eager"
-            />
-          </a>
-          <div className="flex shrink-0 items-center gap-2">
-            <PortalNavigation active="reports" />
-            {session && <AccountMenu onSignOut={handleSignOut} canOpenAdmin={canOpenAdmin} />}
-          </div>
-        </div>
-      </header>
-
+    <>
       <main className="mx-auto w-full max-w-6xl px-4 py-8 md:px-6">
         <div className="mb-6 flex flex-col justify-between gap-3 md:flex-row md:items-end">
           <div>
@@ -2025,6 +1987,6 @@ export default function ScoutReportsPortalPage() {
             </div>
           );
         })()}
-    </div>
+    </>
   );
 }
