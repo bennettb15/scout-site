@@ -28,6 +28,7 @@ import {
 import { fieldResolutionStateFromActivity, latestStatusOverride, normalizedExplicitStatus, packageTimestamp } from "../api-lib/punchListStatus.js";
 import { shouldWriteWorkflowActivity } from "../api-lib/punchListWorkflow.js";
 import { requiresFieldResolutionReview } from "../api-lib/resolutionReviewPolicy.js";
+import { filterPhotoNotes, latestDetailRows, photoNoteOptions } from "../api-lib/photoNotes.js";
 import { mapWithConcurrency } from "../api-lib/mapWithConcurrency.js";
 import { loadActiveAttributionEmails } from "../api-lib/activeAttributionEmails.js";
 import { startPortalRequestTiming } from "../api-lib/portalRequestTiming.js";
@@ -2742,7 +2743,7 @@ export function completeReportPairForPortalRow(row, sources = {}, shots = []) {
   };
 }
 
-async function loadPunchListRows(auth, scope, { maxPreviewUrls = MAX_PREVIEW_URLS, includeCoverPhoto = false, timing = null, complete = false } = {}) {
+async function loadPunchListRows(auth, scope, { maxPreviewUrls = MAX_PREVIEW_URLS, includeCoverPhoto = false, timing = null, complete = false, forNotes = false } = {}) {
   const loadRows = complete ? allRows : safeRows;
   const { client } = auth;
   const service = await maybeServiceClient();
@@ -3225,6 +3226,18 @@ async function loadPunchListRows(auth, scope, { maxPreviewUrls = MAX_PREVIEW_URL
       reportPackage,
       previewUrl: await previewForShot(shot),
     });
+    if (forNotes) {
+      // Neither workflow updates nor completion comments describe the initial problem.
+      row.observationReason = compactText(observation.detail) || compactText(observation.title);
+      if (row.status === "resolved") {
+        row.resolvedAt = operationalState?.status === "resolved"
+          ? operationalState.activity?.created_at || observation.resolved_at
+          : observation.resolved_at;
+      }
+      addDedupKeys(dedupKeys, row);
+      rows.push(row);
+      continue;
+    }
     const historyPhoto = await publicHistoryPhotoForRow({
       row,
       shot,
@@ -3317,7 +3330,7 @@ async function loadPunchListRows(auth, scope, { maxPreviewUrls = MAX_PREVIEW_URL
     if (!complete && rows.length >= MAX_ROWS) break;
   }
 
-  if (includeCoverPhoto || (complete && maxPreviewUrls > 0)) {
+  if (!forNotes && (includeCoverPhoto || complete)) {
     const sourceShots = Array.from(shotsById.values());
     await mapWithConcurrency(rows, 4, async (row) => {
       const sources = selectCompleteReportSources({ status: row.status, issueId: row.issueId, observationId: row.observationId,
@@ -4569,17 +4582,63 @@ async function handleFilters(req, res, timing) {
 }
 
 
-export function isGuidedNotePhoto(shot) {
+export function isGuidedNotePhoto(shot, includeHistory = false) {
   // Older Android captures did not always set is_guided.
   return !shot.deleted_at && !shot.hidden_from_gallery && !shot.is_flagged && !shot.issue_id &&
     (shot.is_guided || !compactText(shot.reason)) &&
     !["active", "resolved", "pending_review", "resolution_required"].includes(shot.issue_status?.toLowerCase()) &&
     !["resolved_capture", "follow_up_capture", "reference", "reclassified"].includes(shot.capture_kind?.toLowerCase()) &&
-    (!shot.lifecycle_state || shot.lifecycle_state === "active") &&
+    (!shot.lifecycle_state || shot.lifecycle_state === "active" ||
+      (includeHistory && shot.lifecycle_state === "superseded")) &&
     shot.upload_state === "uploaded" && shot.storage_bucket === ORIGINALS_BUCKET && originalPathIsExpected(shot);
 }
 
-export function photoNoteRows(issues, photos, notes, { userId, admin, canAdd }) {
+// Photos are already scoped to one property and ready reports. Match by issue
+// identity, never by a similar location that might have an unrelated problem.
+function latestIssueReasons(photos) {
+  const byIssue = new Map();
+  const byShot = new Map();
+  for (const shot of photos) {
+    const reason = compactText(shot.reason);
+    if (!reason || shot.deleted_at || shot.hidden_from_gallery || !isFlaggedShot(shot) ||
+        isCompletionCapture(shot) || shot.capture_kind === "reference") continue;
+    byShot.set(shot.id, reason);
+    const key = keyValue(shot.issue_id);
+    if (!key) continue;
+    const at = Date.parse(shot.captured_at || shot.created_at) || 0;
+    const previous = byIssue.get(key);
+    if (!previous || at > previous.at || (at === previous.at && shot.id > previous.id)) {
+      byIssue.set(key, { at, reason, id: shot.id });
+    }
+  }
+  return (row) => byIssue.get(keyValue(row.issueId || row.observationId))?.reason ||
+    byShot.get(row.shotId) || row.observationReason || null;
+}
+
+// Only a later ready session retires a resolution. A portal approval can
+// happen after the field visit, and a reissued report is still the same visit.
+function pastResolutions(issues, packages) {
+  const sessions = latestPackageBySession(packages);
+  const byPackage = new Map(packages.map((pkg) => [pkg.id, pkg.session_id]));
+  let latest = 0;
+  for (const report of sessions.values()) {
+    latest = Math.max(latest, Date.parse(packageTimestamp(report)) || 0);
+  }
+  const retired = new Set();
+  for (const row of issues) {
+    if (row.status !== "resolved") continue;
+    const report = sessions.get(byPackage.get(row.packageId));
+    const through = Math.max(
+      Date.parse(packageTimestamp(report)) || 0,
+      Date.parse(row.capturedAt) || 0,
+      Date.parse(row.resolvedAt) || 0,
+    );
+    if (through && latest > through) retired.add(row.id);
+  }
+  return retired;
+}
+
+export function photoNoteRows(issues, photos, notes, { userId, admin, canAdd, packages = [] }) {
   const byPhoto = new Map();
   for (const note of notes) {
     if (note.deleted_at) continue;
@@ -4591,26 +4650,28 @@ export function photoNoteRows(issues, photos, notes, { userId, admin, canAdd }) 
     });
     byPhoto.set(note.shot_id, list);
   }
-  const guided = photos.filter(isGuidedNotePhoto).map((shot) => ({
-    id: `guided:${shot.id}`, kind: "Guided", shotId: shot.id,
+  const guided = photos.filter((shot) => isGuidedNotePhoto(shot, true)).map((shot) => ({
+    id: `guided:${shot.id}`, kind: "Guided", status: "regular", shotId: shot.id,
     building: shot.building, elevation: shot.elevation, detailType: shot.detail_type,
     angleIndex: shot.angle_index, capturedAt: shot.captured_at || shot.created_at,
     canAddNote: canAdd, notes: byPhoto.get(shot.id) || [],
   }));
-  // The camera's Active Issues list includes work still awaiting review.
-  const active = issues.filter((row) => ["active", "pending_review"].includes(row.status)).map((row) => ({
-    id: row.id, kind: "Active Issue", shotId: row.shotId, observationId: row.observationId,
-    packageId: row.packageId, title: row.reason || row.title, building: row.building,
-    reviewPhoto: row.status === "pending_review" ? row.preview?.previewUrl : null,
-    elevation: row.elevation, detailType: row.detailType, angleIndex: row.angleIndex,
-    capturedAt: row.capturedAt, canAddNote: row.canAddNote,
-    notes: row.activity.filter((item) => item.note &&
-      ["note_added", "completion_submitted", "completion_approved"].includes(item.activityType)),
-  }));
-  return [...guided, ...active].sort((a, b) =>
-    Number(Boolean(b.notes.length)) - Number(Boolean(a.notes.length)) ||
-    (Date.parse(b.notes[0]?.createdAt || b.capturedAt) - Date.parse(a.notes[0]?.createdAt || a.capturedAt)) ||
-    a.id.localeCompare(b.id));
+  const reasonFor = latestIssueReasons(photos);
+  const issueRows = issues.filter((row) => ["active", "pending_review", "resolved"].includes(row.status))
+    .map((row) => ({
+      id: row.id, kind: "Active Issue", status: row.status, shotId: row.shotId,
+      flagReason: reasonFor(row),
+      observationId: row.observationId, packageId: row.packageId,
+      building: row.building, elevation: row.elevation, detailType: row.detailType,
+      angleIndex: row.angleIndex, capturedAt: row.capturedAt, canAddNote: row.canAddNote,
+      reviewPhoto: row.status !== "active" ? row.preview?.previewUrl : null,
+      notes: row.activity.filter((item) => item.note &&
+        (item.activityType === "note_added" || COMPLETION_ACTIVITY_TYPES.has(item.activityType))),
+    }));
+  // Retire after grouping so an old photo cannot resurface in its place.
+  // A later capture still inherits the entire note history.
+  const retired = pastResolutions(issues, packages);
+  return latestDetailRows([...guided, ...issueRows], photos).filter((row) => !retired.has(row.id));
 }
 
 async function handlePhotoNotes(req, res) {
@@ -4633,8 +4694,8 @@ async function handlePhotoNotes(req, res) {
     const canAdd = admin || portalAccessCanUseRole(access, PUNCH_LIST_WORK_ROLES, orgId, propertyId);
     const userId = auth.user.id;
     const scoped = (table, columns) => applyScope(service.from(table).select(columns), scope).is("deleted_at", null);
-    const shots = () => scoped("shots", shotSelect() + ",is_guided,capture_kind,lifecycle_state,hidden_from_gallery");
-    const reports = () => scoped("report_packages", "id,session_id").eq("status", "ready");
+    const shots = () => scoped("shots", shotSelect() + ",is_guided,capture_kind,lifecycle_state,hidden_from_gallery,supersedes_shot_id");
+    const reports = () => scoped("report_packages", "id,session_id,session_completed_at,completed_at").eq("status", "ready");
     const notes = () => scoped("guided_photo_notes", "id,shot_id,note,created_by,created_at,from_value");
     if (req.method !== "GET") {
       if (!canAdd) return sendJson(res, 403, { error: "Note access required." });
@@ -4644,10 +4705,10 @@ async function handlePhotoNotes(req, res) {
         note = validateNoteText(body.note);
       } catch { return sendJson(res, 400, { error: "Enter a note of 1–1,000 characters." }); }
       const shotId = validateUuid(body.shotId);
-      if (!shotId) return sendJson(res, 400, { error: "Choose a Guided photo." });
+      if (!shotId) return sendJson(res, 400, { error: "Choose a photo." });
       const [shot] = await allRows(shots().eq("id", shotId));
-      if (!shot || !isGuidedNotePhoto(shot) || !(await allRows(reports().eq("session_id", shot.session_id))).length) {
-        return sendJson(res, 404, { error: "Guided photo unavailable." });
+      if (!shot || !isGuidedNotePhoto(shot, req.method === "PATCH") || !(await allRows(reports().eq("session_id", shot.session_id))).length) {
+        return sendJson(res, 404, { error: "Photo unavailable." });
       }
       if (req.method === "POST") {
         await ensureUserProfile(service, auth.user, userId);
@@ -4670,7 +4731,7 @@ async function handlePhotoNotes(req, res) {
     }
 
     const [issues, photos, packages, annotations] = await Promise.all([
-      loadPunchListRows(auth, scope, { complete: true, maxPreviewUrls: 0 }),
+      loadPunchListRows(auth, scope, { complete: true, maxPreviewUrls: 0, forNotes: true }),
       allRows(shots().eq("upload_state", "uploaded")),
       allRows(reports()),
       allRows(notes().order("created_at", { ascending: false })),
@@ -4679,8 +4740,12 @@ async function handlePhotoNotes(req, res) {
     const byId = new Map(photos.map((shot) => [shot.id, shot]));
     const kind = getQueryValue(req, "kind");
     const onlyNotes = getQueryValue(req, "annotated") === "1";
-    const rows = photoNoteRows(issues, photos.filter((shot) => ready.has(shot.session_id)), annotations,
-      { userId, admin, canAdd }).filter((row) => (!kind || row.kind === kind) && (!onlyNotes || row.notes.length));
+    const details = photoNoteRows(issues, photos.filter((shot) => ready.has(shot.session_id)), annotations,
+      { userId, admin, canAdd, packages });
+    const rows = filterPhotoNotes(details, {
+      status: getQueryValue(req, "status"), kind, onlyNotes,
+      elevation: getQueryValue(req, "elevation"), detail: getQueryValue(req, "detail"),
+    });
     const offset = Math.max(0, Number.parseInt(getQueryValue(req, "offset"), 10) || 0);
     const page = await mapWithConcurrency(rows.slice(offset, offset + 24), 5, async (row) => {
       const shot = byId.get(row.shotId);
@@ -4688,7 +4753,7 @@ async function handlePhotoNotes(req, res) {
         (shot && !shot.hidden_from_gallery ? await signedPreviewUrlForPhoto(service, shot) : null);
       return { ...row, photo };
     });
-    return sendJson(res, 200, { rows: page, total: rows.length });
+    return sendJson(res, 200, { rows: page, total: rows.length, options: photoNoteOptions(details) });
   } catch {
     return sendJson(res, 500, { error: req.method === "GET" ? "Unable to load photo notes." : "Unable to save the note." });
   }

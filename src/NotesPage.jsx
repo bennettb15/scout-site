@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Pencil, RefreshCw } from "lucide-react";
+import { Pencil, Plus, RefreshCw } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
-import { readPortalContext, writePortalContext } from "./lib/portalContext";
+import { readPortalContext, selectPortalOrganizationId, writePortalContext } from "./lib/portalContext";
 import PortalNavigation from "./components/PortalNavigation";
+import { FlagReason, PhotoStatusBadge, PhotoViewer } from "./components/PhotoViewer";
 import AccountMenu from "./components/AccountMenu";
 
 const button = "inline-flex items-center justify-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
@@ -19,13 +20,24 @@ async function request(url, token, options = {}) {
   return data;
 }
 
-function NoteCard({ row, url, session, onSaved }) {
+const statusFilters = [
+  ["regular", "Regular"], ["active", "Flagged"],
+  ["pending_review", "Pending"], ["resolved", "Resolved"],
+];
+const badges = { active: "flagged", pending_review: "pending", resolved: "resolved" };
+
+function photoTitle(row) {
+  return [row.building, row.elevation, row.detailType,
+    row.angleIndex && `Angle ${row.angleIndex}`].filter(Boolean).join(" · ") || "Photo";
+}
+
+function NoteRow({ row, url, session, onSaved, onPreview }) {
   const [editing, setEditing] = useState(null);
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const title = [row.building, row.elevation, row.detailType,
-    row.angleIndex && `Angle ${row.angleIndex}`].filter(Boolean).join(" · ") || "Photo";
+  const title = photoTitle(row);
+  const status = badges[row.status];
   function start(note) {
     setEditing(note);
     setText(note.note || "");
@@ -37,10 +49,11 @@ function NoteCard({ row, url, session, onSaved }) {
     setSaving(true);
     setError("");
     try {
-      await request(row.kind === "Guided" ? url : "/api/punch-list", session.access_token, {
+      const target = editing.id ? editing : row;
+      await request(target.kind === "Guided" ? url : "/api/punch-list", session.access_token, {
         method: editing.id ? "PATCH" : "POST",
         body: JSON.stringify({
-          shotId: row.shotId, observationId: row.observationId, packageId: row.packageId,
+          shotId: target.shotId, observationId: target.observationId, packageId: target.packageId,
           noteId: editing.id, previous: editing.note, note: text.trim(),
         }),
       });
@@ -49,81 +62,151 @@ function NoteCard({ row, url, session, onSaved }) {
     } catch (err) { setError(err.message); }
     finally { setSaving(false); }
   }
+
+  const editor = editing && (
+    <form onSubmit={save} className="space-y-2">
+      <label className="block text-sm font-medium">{editing.id ? "Edit note" : "New note"}
+        <textarea autoFocus required className={field + " mt-2"} rows={3} maxLength={1000}
+          disabled={saving} value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <div className="flex items-center justify-end gap-2">
+        <span className="mr-auto text-xs text-slate-500">{text.length}/1,000</span>
+        <button className={button} type="button" disabled={saving} onClick={() => setEditing(null)}>Cancel</button>
+        <button className={primary} disabled={saving || !text.trim()}>{saving ? "Saving…" : "Save"}</button>
+      </div>
+    </form>
+  );
   return (
-    <article className="overflow-hidden rounded-xl border bg-white shadow-sm">
-      {row.photo ? <a href={row.photo} target="_blank" rel="noreferrer" aria-label={`Open ${title} photo`}>
-        <img className="h-56 w-full bg-slate-950 object-contain" src={row.photo} loading="lazy" alt={title} />
-      </a> : <div className="grid h-32 place-items-center bg-slate-100 text-sm text-slate-600">Photo unavailable</div>}
-      <div className="space-y-3 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className={row.kind === "Guided" ? "text-sm font-semibold text-teal-700" : "text-sm font-semibold text-orange-700"}>{row.kind}</span>
-          <span className="text-xs text-slate-500">{date(row.capturedAt)}</span>
+    <article className="grid min-w-0 gap-4 rounded-xl border bg-white p-4 shadow-sm sm:grid-cols-[minmax(13rem,30%)_minmax(0,1fr)] sm:gap-6">
+      <div className="min-w-0 self-start sm:sticky sm:top-24">
+        <button type="button" disabled={!row.photo} onClick={onPreview}
+          className="relative block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-lg bg-slate-950 disabled:cursor-default"
+          aria-label={`Open ${title} photo${status ? ", " + status : ""}`}>
+          {row.photo ? <img className="h-full w-full object-contain" src={row.photo} loading="lazy" alt={title} /> :
+            <span className="text-sm text-white">Photo unavailable</span>}
+          <PhotoStatusBadge status={status} />
+        </button>
+        <h2 className="mt-3 break-words text-sm font-semibold">{title}</h2>
+        <p className="mt-1 text-xs text-slate-500">{date(row.capturedAt)}</p>
+      </div>
+      <div className="min-w-0">
+        <div className="flex min-h-10 flex-wrap items-center justify-end gap-3 border-b pb-3">
+          {status && row.flagReason && <div className="mr-auto min-w-0 flex-[1_1_13rem] text-left">
+            <FlagReason status={status} reason={row.flagReason} />
+          </div>}
+          <div className="flex shrink-0 items-center gap-3">
+            {row.notes.length > 0 && <h3 className="text-base font-bold text-blue-700">
+              {row.notes.length === 1 ? "1 note" : `${row.notes.length} notes`}
+            </h3>}
+            {row.canAddNote && !editing && <button className={button} onClick={() => start({})}>
+              <Plus className="h-4 w-4" />Add note
+            </button>}
+          </div>
         </div>
-        <h2 className="break-words font-semibold">{title}</h2>
-        {row.title && <p className="break-words text-sm text-slate-600">{row.title}</p>}
+        {editing && !editing.id && <div className="pt-3">{editor}</div>}
         {row.notes.map((note) => (
-          <div className="border-t pt-3" key={note.id}>
-            <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-slate-500">
-              <span>{note.createdBy === session.user.id ? "You" : note.fromValue === "scout_capture" ? "App note" : note.actorEmail || "Portal note"} · {date(note.createdAt)}</span>
-              {note.canEdit && !editing && <button className="inline-flex items-center gap-1 py-1 font-medium text-blue-700" onClick={() => start(note)}><Pencil className="h-3 w-3" /> Edit</button>}
+          <div className="border-b py-3 last:border-0 last:pb-0" key={note.kind + ":" + note.id}>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-500">
+              <span className="break-words">{note.createdBy === session.user.id ? "You" :
+                note.fromValue === "scout_capture" ? "App note" : note.actorEmail || "Portal note"} · {date(note.createdAt)}</span>
+              {note.canEdit && !editing && <button className="inline-flex items-center gap-1 py-1 font-medium text-blue-700" onClick={() => start(note)}>
+                <Pencil className="h-3 w-3" /> Edit
+              </button>}
             </div>
-            <p className="mt-1 whitespace-pre-wrap break-words text-sm">{note.note}</p>
+            {editing?.id === note.id && editing?.kind === note.kind ? editor :
+              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{note.note}</p>}
           </div>
         ))}
-        {!row.notes.length && !editing && <p className="text-sm text-slate-500">No notes yet</p>}
-        {editing ? <form onSubmit={save} className="space-y-2">
-          <label className="block text-sm font-medium">{editing.id ? "Edit note" : "New note"}
-            <textarea autoFocus required className={field} rows={3} maxLength={1000} disabled={saving} value={text} onChange={(e) => setText(e.target.value)} />
-          </label>
-          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-          <div className="flex items-center justify-end gap-2">
-            <span className="mr-auto text-xs text-slate-500">{text.length}/1,000</span>
-            <button className={button} type="button" disabled={saving} onClick={() => setEditing(null)}>Cancel</button>
-            <button className={primary} disabled={saving || !text.trim()}>{saving ? "Saving…" : "Save"}</button>
-          </div>
-        </form> : row.canAddNote && <button className={button} onClick={() => start({})}>Add note</button>}
       </div>
     </article>
   );
 }
 
+function PhotoRows({ rows, session, url, reload }) {
+  const [viewerId, setViewerId] = useState(null);
+  const photos = rows.filter((row) => row.photo).map((row) => ({
+    id: row.id, displayName: photoTitle(row), capturedAt: row.capturedAt, previewUrl: row.photo,
+    badge: badges[row.status], flagReason: row.flagReason,
+  }));
+  const index = photos.findIndex((photo) => photo.id === viewerId);
+  return (
+    <div className="grid gap-5">
+      {rows.map((row) => <NoteRow key={row.id} row={row} session={session} url={url}
+        onSaved={reload} onPreview={() => setViewerId(row.id)} />)}
+      {index >= 0 && <PhotoViewer photos={photos} index={index}
+        onIndexChange={(next) => setViewerId(photos[next].id)} onClose={() => setViewerId(null)} />}
+    </div>
+  );
+}
+
+function DetailFilter({ label, all, options = [], value, onChange }) {
+  return (
+    <label className="min-w-0 text-sm font-medium">{label}
+      <select className={field} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{all}</option>
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
 function PropertyNotes({ session, property }) {
-  const [kind, setKind] = useState("");
+  const [elevation, setElevation] = useState("");
+  const [detail, setDetail] = useState("");
+  const [statuses, setStatuses] = useState([]);
+  function toggleStatus(value) {
+    setOffset(0);
+    setStatuses((current) => {
+      if (current.includes(value)) return current.filter((item) => item !== value);
+      const next = [...current, value];
+      return next.length === statusFilters.length ? [] : next;
+    });
+  }
   const [annotated, setAnnotated] = useState(false);
   const [offset, setOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState(null);
   const url = "/api/punch-list?" + new URLSearchParams({
     mode: "notes", orgId: property.orgId, propertyId: property.id,
-    kind, offset, annotated: annotated ? "1" : "0",
+    elevation, detail, status: statuses.join(","), offset, annotated: annotated ? "1" : "0",
   });
-  const key = url + ":" + refresh;
-  const page = result?.key === key ? result.page : null;
-  const error = result?.key === key ? result.error : null;
+  const page = result?.url === url ? result.page : null;
+  const error = result?.url === url ? result.error : null;
   useEffect(() => {
     const controller = new AbortController();
     request(url, session.access_token, { signal: controller.signal })
-      .then((data) => { if (!controller.signal.aborted) setResult({ key, page: data }); })
-      .catch((err) => { if (!controller.signal.aborted) setResult({ key, error: err.message }); });
+      .then((data) => { if (!controller.signal.aborted) setResult({ url, page: data }); })
+      .catch((err) => { if (!controller.signal.aborted) setResult({ url, error: err.message }); });
     return () => controller.abort();
-  }, [session.access_token, url, key]);
+  }, [session.access_token, url, refresh]);
   const reload = () => setRefresh((n) => n + 1);
   return <>
     <div className="my-5 flex flex-wrap items-center gap-3">
-      {["", "Guided", "Active Issue"].map((value) => <button key={value} className={kind === value ? primary : button}
-        aria-pressed={kind === value} onClick={() => { setKind(value); setOffset(0); }}>
-        {value === "Active Issue" ? "Active Issues" : value || "All photos"}
-      </button>)}
+      <div role="group" aria-label="Photo filters" className="flex flex-wrap items-center gap-2">
+        <button className={statuses.length ? button : primary} aria-pressed={!statuses.length}
+          onClick={() => { setStatuses([]); setOffset(0); }}>All photos</button>
+        {statusFilters.map(([value, label]) => (
+          <button key={value} className={statuses.includes(value) ? primary : button}
+            aria-pressed={statuses.includes(value)} onClick={() => toggleStatus(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={annotated}
         onChange={(e) => { setAnnotated(e.target.checked); setOffset(0); }} /> With notes only</label>
       <button className={button + " ml-auto"} onClick={reload}><RefreshCw className="h-4 w-4" />Refresh</button>
     </div>
+    <div className="mb-5 grid max-w-3xl grid-cols-2 gap-3">
+      <DetailFilter label="Elevation" all="All elevations" options={result?.page?.options?.elevations}
+        value={elevation} onChange={(value) => { setElevation(value); setOffset(0); }} />
+      <DetailFilter label="Shot detail" all="All details" options={result?.page?.options?.details}
+        value={detail} onChange={(value) => { setDetail(value); setOffset(0); }} />
+    </div>
     {error ? <p role="alert" className="text-red-700">{error}</p> : !page ? <p role="status">Loading photos and notes…</p> :
       <>
         {!page.rows.length && <p>No matching photos for this property.</p>}
-        <div className="grid items-start gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {page.rows.map((row) => <NoteCard key={row.id} row={row} session={session} url={url} onSaved={reload} />)}
-        </div>
+        <PhotoRows rows={page.rows} session={session} url={url} reload={reload} />
         {(page.total > 24 || offset > 0) && <div className="mt-6 flex items-center justify-center gap-3 text-sm">
           <button className={button} disabled={!offset} onClick={() => setOffset(offset - 24)}>Previous</button>
           {offset + 1}–{offset + page.rows.length} of {page.total}
@@ -134,7 +217,8 @@ function PropertyNotes({ session, property }) {
 }
 
 function NotesWorkspace({ session }) {
-  const [properties, setProperties] = useState(null);
+  const [filters, setFilters] = useState(null);
+  const [orgId, setOrgId] = useState("");
   const [selected, setSelected] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
@@ -142,28 +226,47 @@ function NotesWorkspace({ session }) {
     request("/api/punch-list?mode=filters", session.access_token).then(({ properties, orgs }) => {
       if (!current) return;
       const saved = readPortalContext(session);
-      const orgNames = new Map(orgs.map((org) => [org.id, org.name]));
-      setProperties(properties.map((p) => ({ ...p, org: orgNames.get(p.orgId) })));
-      setSelected((properties.find((p) => p.id === saved.propertyId) ||
-        properties.find((p) => p.orgId === saved.orgId) || properties[0])?.id || "");
+      const savedProperty = properties.find((p) => p.id === saved.propertyId);
+      const initialOrg = selectPortalOrganizationId(orgs, saved.orgId, savedProperty?.orgId);
+      const available = properties.filter((p) => p.orgId === initialOrg);
+      setFilters({ properties, orgs });
+      setOrgId(initialOrg);
+      setSelected(available.find((p) => p.id === saved.propertyId)?.id || available[0]?.id || "");
     }).catch((err) => { if (current) setError(err.message); });
     return () => { current = false; };
   }, [session]);
   if (error) return <p role="alert">{error}</p>;
-  if (!properties) return <p role="status">Loading properties…</p>;
+  if (!filters) return <p role="status">Loading properties…</p>;
+  if (!filters.orgs.length) return <p>No organizations available.</p>;
+  const properties = filters.properties.filter((p) => p.orgId === orgId);
   const property = properties.find((p) => p.id === selected);
-  if (!property) return <p>No properties available.</p>;
+  function selectScope(nextOrg, nextProperty) {
+    setOrgId(nextOrg);
+    setSelected(nextProperty);
+    writePortalContext(session, { orgId: nextOrg, propertyId: nextProperty });
+  }
   return <>
-    <label className="block max-w-xl text-sm font-medium">Property
-      <select value={selected} className={field} onChange={(e) => {
-        const next = properties.find((p) => p.id === e.target.value);
-        setSelected(next.id);
-        writePortalContext(session, { orgId: next.orgId, propertyId: next.id });
-      }}>
-        {properties.map((p) => <option key={p.id} value={p.id}>{[p.org, p.name || p.addressLine1, p.city].filter(Boolean).join(" · ")}</option>)}
-      </select>
-    </label>
-    <PropertyNotes key={selected} session={session} property={property} />
+    <div className="grid max-w-3xl gap-3 sm:grid-cols-2">
+      <label className="min-w-0 text-sm font-medium">Organization
+        <select value={orgId} className={field} onChange={(event) => {
+          const nextOrg = event.target.value;
+          const first = filters.properties.find((p) => p.orgId === nextOrg);
+          selectScope(nextOrg, first?.id || "");
+        }}>
+          {filters.orgs.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+        </select>
+      </label>
+      <label className="min-w-0 text-sm font-medium">Property
+        <select value={selected} className={field} disabled={!properties.length}
+          onChange={(event) => selectScope(orgId, event.target.value)}>
+          {!properties.length && <option value="">No properties available</option>}
+          {properties.map((p) => <option key={p.id} value={p.id}>
+            {[p.name || p.addressLine1, p.city].filter(Boolean).join(" · ")}
+          </option>)}
+        </select>
+      </label>
+    </div>
+    {property && <PropertyNotes key={orgId + ":" + selected} session={session} property={property} />}
   </>;
 }
 

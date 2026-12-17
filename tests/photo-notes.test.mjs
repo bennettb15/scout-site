@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { filterPhotoNotes, photoNoteOptions } from "../api-lib/photoNotes.js";
 import handler, { isGuidedNotePhoto, photoNoteRows } from "../api/punch-list.js";
 
 const id = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
@@ -25,11 +26,15 @@ test("notes follow exact photo IDs, preserve empty add targets, and respect auth
   const issue = { status: "active", id: id(9), activity: [{ activityType: "note_added", note: "Roof" },
     { activityType: "trade_changed", note: "Ignore" }] };
   const empty = { ...photo, id: id(10), storage_path: photo.storage_path.replace(shotId, id(10)) };
-  const rows = photoNoteRows([issue, { ...issue, status: "resolved" }], [photo, empty],
+  const rows = photoNoteRows([issue], [photo, empty],
     [own, other, { ...own, deleted_at: "yesterday" }], { userId, admin: false, canAdd: true });
   assert.equal(rows.length, 3);
   const review = photoNoteRows([{ ...issue, status: "pending_review" }], [], [], { userId });
-  assert.equal(review[0].kind, "Active Issue");
+  assert.equal(review[0].status, "pending_review");
+  const resolved = photoNoteRows([{ ...issue, status: "resolved", preview: { previewUrl: "completion.jpg" } }], [], [], { userId });
+  assert.equal(resolved[0].status, "resolved");
+  assert.equal(resolved[0].reviewPhoto, "completion.jpg");
+  assert.equal(resolved[0].notes[0].note, "Roof");
   assert.deepEqual(rows.find((r) => r.shotId === shotId).notes.map((n) => n.canEdit), [true, false]);
   assert.equal(rows.find((r) => r.kind === "Active Issue").notes.length, 1);
   assert.equal(rows.at(-1).notes.length, 0);
@@ -123,5 +128,119 @@ test("portal handler scopes Guided writes by property, report, author and prior 
   assert.equal(active.notes[0].note, "Loose hinge");
   assert.ok(active.notes[0].canEdit);
   assert.equal(active.shotId, flagged.id);
+  assert.equal(active.flagReason, "Window");
   assert.ok(active.photo);
+});
+
+test("most recent detail photo carries all older notes without moving their edit targets", () => {
+  const first = { ...photo, building: "B1", elevation: "North Elevation", detail_type: "Window", angle_index: 1 };
+  function later(n, overrides = {}) {
+    return { ...first, id: id(n), storage_path: first.storage_path.replace(shotId, id(n)),
+      session_id: id(5), captured_at: "2026-12-16T10:00:00-05:00", ...overrides };
+  }
+  const latest = later(30, { elevation: "north", detail_type: " window " });
+  const sibling = later(31, { angle_index: 2 });
+  const other = later(32, { building: "B2" });
+  const old = { shot_id: shotId, id: id(33), note: "Earlier visit", created_by: userId, created_at: "2026-12-17" };
+  const fresh = { ...old, id: id(34), created_at: "2026-12-16", shot_id: latest.id, note: "New capture" };
+  const rows = photoNoteRows([], [latest, sibling, first, other], [fresh, old], { userId, canAdd: true });
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].shotId, latest.id);
+  assert.deepEqual(rows[0].notes.map((n) => n.shotId), [first.id, latest.id]);
+  assert.ok(rows[0].notes[0].canEdit);
+  const historyOnly = photoNoteRows([], [first, latest], [old], { userId, canAdd: true });
+  assert.equal(filterPhotoNotes(historyOnly, { onlyNotes: true })[0].shotId, latest.id);
+});
+
+test("latest visible status controls filters across regular and flagged visits", () => {
+  const first = { ...photo, building: "B1", elevation: "West", detail_type: "Door", angle_index: 1 };
+  const note = { id: id(35), note: "Initial visit", shot_id: first.id, created_by: userId };
+  const issue = { id: "issue", status: "active", shotId: id(36), building: "B1", elevation: "West",
+    detailType: "Door", angleIndex: 1, capturedAt: "2026-12-16", canAddNote: true,
+    activity: [{ id: id(37), note: "Repair", activityType: "note_added", createdAt: "2026-12-16", canEdit: true }] };
+  const rows = photoNoteRows([issue], [first], [note], { userId, canAdd: true });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, "active");
+  assert.equal(rows[0].shotId, issue.shotId);
+  assert.deepEqual(rows[0].notes.map((n) => n.kind), ["Active Issue", "Guided"]);
+  assert.equal(rows[0].notes[1].shotId, first.id);
+  const all = ["regular", "active", "pending_review", "resolved"].map((status, i) =>
+    ({ status, notes: i === 0 ? [] : [note] }));
+  assert.deepEqual(filterPhotoNotes(all, { status: "regular,active" }), all.slice(0, 2));
+  assert.deepEqual(filterPhotoNotes(all, { status: "regular,active", onlyNotes: true }), [all[1]]);
+  assert.deepEqual(filterPhotoNotes(all, { status: "pending_review,resolved" }), all.slice(2));
+  assert.deepEqual(filterPhotoNotes(all, { status: "" }), all);
+});
+
+test("linked reclassifications preserve earlier notes and distinct angles", () => {
+  const old = { ...photo, building: "B1", elevation: "West", detail_type: "Entry", angle_index: 1,
+    lifecycle_state: "superseded" };
+  assert.deepEqual(photoNoteRows([], [old], [], {}), []);
+  const latest = { ...old, lifecycle_state: "active", supersedes_shot_id: old.id, id: id(40), detail_type: "Door",
+    captured_at: "2026-12-16", storage_path: old.storage_path.replace(shotId, id(40)) };
+  const rows = photoNoteRows([], [latest, old], [{ id: id(41), shot_id: old.id, note: "Keep" }], {});
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].shotId, latest.id);
+  assert.equal(rows[0].notes[0].note, "Keep");
+});
+
+test("elevation and shot detail use the full property and combine with statuses and notes", () => {
+  const normal = { elevation: "West", detailType: "Entry", status: "regular", notes: [] };
+  const rows = Array(25).fill(normal);
+  const last = { elevation: "North", detailType: "Window", status: "active", notes: [{ id: "a" }] };
+  rows.push(last, { ...last, elevation: "North Elevation", detailType: " ENTRY " });
+  const options = photoNoteOptions(rows);
+  assert.deepEqual(options.elevations.map((v) => v.value), ["north", "west"]);
+  assert.deepEqual(options.details.map((v) => v.value), ["entry", "window"]);
+  const filters = { elevation: "north elevation", detail: "window", status: "regular,active", onlyNotes: true };
+  assert.deepEqual(filterPhotoNotes(rows, filters), [last]);
+  assert.deepEqual(filterPhotoNotes(rows, { ...filters, elevation: "west" }), []);
+  assert.deepEqual(filterPhotoNotes(rows, { ...filters, status: "resolved" }), []);
+  assert.equal(filterPhotoNotes(rows, { detail: "entry" }).length, 26);
+  assert.equal(filterPhotoNotes(rows, { elevation: "north" }).length, 2);
+});
+
+
+test("only the latest problem description follows an issue, separate from completion comments and notes", () => {
+  const issueId = id(52);
+  const issue = { id: "issue", issueId, shotId: id(53), capturedAt: "2026-12-14", activity: [],
+    observationReason: "Older wording" };
+  const flag = { id: id(54), issue_id: issueId, is_flagged: true, reason: "Loose trim", captured_at: "2026-12-13" };
+  const photos = [
+    { ...flag, id: issue.shotId, captured_at: "2026-12-14", capture_kind: "resolved_capture", reason: "Repaired" },
+    { ...flag, id: id(55), captured_at: "2026-12-15", hidden_from_gallery: true, reason: "Hidden" },
+    { ...flag, id: id(56), captured_at: "2026-12-15", issue_id: id(57), reason: "Unrelated" },
+    flag, { ...flag, id: id(58), captured_at: "2026-12-12", reason: "Original" },
+  ];
+  for (const status of ["active", "pending_review", "resolved"]) {
+    const rows = photoNoteRows([{ ...issue, status }], photos, [], {});
+    assert.equal(rows[0].flagReason, "Loose trim");
+    assert.deepEqual(filterPhotoNotes(rows, { onlyNotes: true }), []);
+  }
+});
+
+test("a later property report retires resolved details without a retake and preserves history for a future shot", () => {
+  const first = { ...photo, building: "B1", elevation: "West", detail_type: "Door", angle_index: 1 };
+  const old = { id: id(62), note: "First visit", shot_id: first.id, created_at: "2026-12-15" };
+  const issue = { id: "issue", shotId: id(63), packageId: id(64), status: "resolved", building: "B1",
+    elevation: "West", detailType: "Door", angleIndex: 1, capturedAt: "2026-12-16T10:00:00Z",
+    observationReason: "Damaged hinge", activity: [{ id: id(65), note: "Repaired", activityType: "note_added",
+      createdAt: "2026-12-19" }] };
+  const report = { id: issue.packageId, session_id: id(66), session_completed_at: "2026-12-16T15:00:00Z" };
+  const next = { id: id(67), session_id: id(68), session_completed_at: "2026-12-17T15:00:00Z" };
+  const packages = [next, report, { ...report, id: id(69), completed_at: "2026-12-18" }];
+  const read = (updates = {}) => photoNoteRows([{ ...issue, ...updates }], [first], [old], { packages });
+  assert.equal(photoNoteRows([issue], [first], [old], { packages: [report] })[0].status, "resolved");
+  assert.deepEqual(read(), []);
+  assert.equal(read({ status: "pending_review" })[0].status, "pending_review");
+  assert.equal(read({ status: "active" })[0].status, "active");
+  assert.equal(read({ resolvedAt: "2026-12-17T16:00:00Z" })[0].status, "resolved");
+  const latest = { ...first, id: id(70), captured_at: "2026-12-20", storage_path: first.storage_path.replace(shotId, id(70)) };
+  const rows = photoNoteRows([issue], [first, latest], [old], { packages });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].shotId, latest.id);
+  assert.equal(rows[0].status, "regular");
+  assert.equal(rows[0].flagReason, undefined);
+  assert.deepEqual(rows[0].notes.map((n) => n.note), ["Repaired", "First visit"]);
+  assert.deepEqual(filterPhotoNotes(rows, { status: "resolved" }), []);
 });

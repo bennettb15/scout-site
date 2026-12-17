@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Download, Flag, Search, SlidersHorizontal } from "lucide-react";
+import { Download, SlidersHorizontal } from "lucide-react";
 import AccountMenu from "./components/AccountMenu";
 import PortalNavigation from "./components/PortalNavigation";
 import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
 import { readPortalContext } from "./lib/portalContext";
 import { allDatePhotosSelected, filterGalleryPhotos, galleryDayKey, galleryPhotoStatus, gallerySessionDate, photoDateLabel, selectedGalleryPhotos, uniquePropertySessions, updateDatePhotoSelection } from "./lib/galleryData";
-import "./GalleryPage.css";
+import { PhotoStatusBadge, PhotoViewer } from "./components/PhotoViewer";
 
 const INITIAL_SESSION_COUNT = 4;
 const MORE_SESSION_COUNT = 4;
@@ -64,7 +64,6 @@ export default function GalleryPage() {
   const [viewer, setViewer] = useState(null);
   const requestedPhotos = useRef(new Set());
   const dateSelectionController = useRef(null);
-  const closeButtonRef = useRef(null);
   const headerRef = useRef(null);
   const [headerHeight, setHeaderHeight] = useState(77);
 
@@ -244,17 +243,6 @@ export default function GalleryPage() {
 
   const viewerPhotos = viewer ? filterGalleryPhotos(photosByPackage[viewer.packageId]?.photos, photoStatus, query) : [];
   const activePhoto = viewer?.propertyId === propertyId ? viewerPhotos[viewer.index] : null;
-  useEffect(() => {
-    if (!viewer) return;
-    closeButtonRef.current?.focus();
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") setViewer(null);
-      if (event.key === "ArrowLeft") setViewer((current) => current && ({ ...current, index: (current.index - 1 + viewerPhotos.length) % viewerPhotos.length }));
-      if (event.key === "ArrowRight") setViewer((current) => current && ({ ...current, index: (current.index + 1) % viewerPhotos.length }));
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [viewer?.packageId, viewerPhotos.length]);
 
   async function handleSignIn(event) {
     event.preventDefault();
@@ -494,7 +482,7 @@ export default function GalleryPage() {
                     <button className="gallery-photo" type="button" onClick={() => setViewer({ propertyId, packageId: item.id, index: shownPhotos.findIndex((itemPhoto) => itemPhoto.id === photo.id) })} aria-label={`Open ${photoLabel(photo)}`}>
                       {photo.previewUrl ? <img src={photo.previewUrl} alt="" loading="lazy" /> : <span className="gallery-no-preview">Preview unavailable</span>}
                       <span className="gallery-photo-date">{photoDateLabel(photo.capturedAt || dateValue(item))}</span>
-                      {galleryPhotoStatus(photo) && <span className={`gallery-photo-status ${galleryPhotoStatus(photo)}`} title={galleryPhotoStatus(photo) === "pending" ? "Pending review" : galleryPhotoStatus(photo) === "resolved" ? "Resolved" : "Flagged"}>{galleryPhotoStatus(photo) === "resolved" ? <CheckCircle2 size={14} /> : galleryPhotoStatus(photo) === "pending" ? <Search size={14} /> : <Flag size={14} />}<span>{galleryPhotoStatus(photo) === "pending" ? "Pending Review" : galleryPhotoStatus(photo) === "resolved" ? "Resolved" : "Flagged"}</span></span>}
+                      <PhotoStatusBadge status={galleryPhotoStatus(photo)} />
                       <span className="gallery-photo-caption">{photoLabel(photo)}</span>
                     </button>
                     <div className="gallery-photo-actions"><label><input type="checkbox" checked={(selectedIds[item.id] || []).includes(photo.id)} onChange={() => togglePhotoSelection(item.id, photo.id)} /> Select photo</label></div>
@@ -507,13 +495,15 @@ export default function GalleryPage() {
           </>}
         </>}
       </main>
-      {activePhoto && <div className="gallery-lightbox" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setViewer(null); }}>
-        <div className="gallery-lightbox-inner" role="dialog" aria-modal="true" aria-label="Photo viewer">
-          <div className="gallery-lightbox-toolbar"><span>{viewer.index + 1} of {viewerPhotos.length}</span><label className="gallery-lightbox-select"><input type="checkbox" checked={(selectedIds[viewer.packageId] || []).includes(activePhoto.id)} onChange={() => togglePhotoSelection(viewer.packageId, activePhoto.id)} /> Select photo</label><button ref={closeButtonRef} type="button" onClick={() => setViewer(null)} aria-label="Close photo viewer">Close ×</button></div>
-          {activePhoto.previewUrl ? <img src={activePhoto.previewUrl} alt={photoLabel(activePhoto)} /> : <p>Preview unavailable for this photo.</p>}
-          <div className="gallery-lightbox-footer"><button type="button" onClick={() => setViewer((current) => ({ ...current, index: (current.index - 1 + viewerPhotos.length) % viewerPhotos.length }))} disabled={viewerPhotos.length < 2}>← Previous</button><div><strong>{photoLabel(activePhoto)}</strong><span>{dateLabel(activePhoto.capturedAt, { month: "long", day: "numeric", year: "numeric" })}</span></div><button type="button" onClick={() => setViewer((current) => ({ ...current, index: (current.index + 1) % viewerPhotos.length }))} disabled={viewerPhotos.length < 2}>Next →</button></div>
-        </div>
-      </div>}
+      {activePhoto && (
+        <PhotoViewer photos={viewerPhotos} index={viewer.index} onClose={() => setViewer(null)}
+          onIndexChange={(index) => setViewer({ ...viewer, index })}>
+          <label className="gallery-lightbox-select">
+            <input type="checkbox" checked={(selectedIds[viewer.packageId] || []).includes(activePhoto.id)}
+              onChange={() => togglePhotoSelection(viewer.packageId, activePhoto.id)} /> Select photo
+          </label>
+        </PhotoViewer>
+      )}
     </div>
   );
 }
