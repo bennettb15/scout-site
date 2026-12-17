@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from "react";
+import { memo, useCallback, useEffect, useId, useState } from "react";
 import { ChevronDown, Pencil, Plus, RefreshCw } from "lucide-react";
+import { filterPhotoNotes } from "../api-lib/photoNotes.js";
 import { supabase } from "./lib/supabaseClient";
 import { formatPortalPropertyLabel } from "./lib/portalAccessDisplay";
 import { readPortalContext, selectPortalOrganizationId, writePortalContext } from "./lib/portalContext";
@@ -33,7 +34,7 @@ function photoTitle(row) {
     row.angleIndex && `Angle ${row.angleIndex}`].filter(Boolean).join(" · ") || "Photo";
 }
 
-function NoteRow({ row, url, session, onSaved, onPreview }) {
+const NoteRow = memo(function NoteRow({ row, url, session, onSaved, onPreview }) {
   const [editing, setEditing] = useState(null);
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -82,7 +83,7 @@ function NoteRow({ row, url, session, onSaved, onPreview }) {
   return (
     <article className="grid min-w-0 gap-4 rounded-xl border bg-white p-4 shadow-sm sm:grid-cols-[minmax(13rem,30%)_minmax(0,1fr)] sm:gap-6">
       <div className="min-w-0 self-start sm:sticky sm:top-24">
-        <button type="button" disabled={!row.photo} onClick={onPreview}
+        <button type="button" disabled={!row.photo} onClick={() => onPreview(row.id)}
           className="relative block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-lg bg-slate-950 disabled:cursor-default"
           aria-label={`Open ${title} photo${status ? ", " + status : ""}`}>
           {row.photo ? <img className="h-full w-full object-contain" src={row.photo} loading="lazy" alt={title} /> :
@@ -126,19 +127,19 @@ function NoteRow({ row, url, session, onSaved, onPreview }) {
       </div>
     </article>
   );
-}
+});
 
 function PhotoRows({ rows, session, url, reload }) {
   const [viewerId, setViewerId] = useState(null);
-  const photos = rows.filter((row) => row.photo).map((row) => ({
+  const photos = viewerId ? rows.filter((row) => row.photo).map((row) => ({
     id: row.id, displayName: photoTitle(row), capturedAt: row.capturedAt, previewUrl: row.photo,
     badge: badges[row.status], flagReason: row.flagReason,
-  }));
+  })) : [];
   const index = photos.findIndex((photo) => photo.id === viewerId);
   return (
     <div className="grid gap-5">
       {rows.map((row) => <NoteRow key={row.id} row={row} session={session} url={url}
-        onSaved={reload} onPreview={() => setViewerId(row.id)} />)}
+        onSaved={reload} onPreview={setViewerId} />)}
       {index >= 0 && <PhotoViewer photos={photos} index={index}
         onIndexChange={(next) => setViewerId(photos[next].id)} onClose={() => setViewerId(null)} />}
     </div>
@@ -172,20 +173,27 @@ function PropertyNotes({ session, property, orgName }) {
   const [annotated, setAnnotated] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState(null);
+  // Keep the unfiltered list in this property component only. Its key
+  // changes on organization/property switches and it unmounts at sign-out.
   const url = "/api/punch-list?" + new URLSearchParams({
     mode: "notes", orgId: property.orgId, propertyId: property.id,
-    elevation, detail, status: statuses.join(","), annotated: annotated ? "1" : "0",
   });
   const page = result?.url === url ? result.page : null;
   const error = result?.url === url ? result.error : null;
+  const filters = { elevation, detail, status: statuses.join(",") };
+  const visible = filterPhotoNotes(page?.rows || [], { ...filters, onlyNotes: annotated });
+  const reportUrl = url + "&" + new URLSearchParams({ ...filters, annotated: annotated ? "1" : "0" });
+  const reload = useCallback(() => setRefresh((n) => n + 1), []);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
-      // Keep signed photo requests bounded, but show one list for the whole filter.
+      // Filter changes leave the current sequence of paginated reads intact.
       const rows = new Map();
       let offset = 0;
       while (!controller.signal.aborted) {
-        const data = await request(url + "&offset=" + offset, session.access_token, { signal: controller.signal });
+        const data = await request(url + "&offset=" + offset, session.access_token, {
+          signal: controller.signal, cache: "no-store",
+        });
         if (controller.signal.aborted) return;
         for (const row of data.rows) rows.set(row.id, row);
         offset += data.rows.length;
@@ -201,7 +209,21 @@ function PropertyNotes({ session, property, orgName }) {
     load().catch((err) => { if (!controller.signal.aborted) setResult({ url, error: err.message }); });
     return () => controller.abort();
   }, [session.access_token, url, refresh]);
-  const reload = () => setRefresh((n) => n + 1);
+  // Signed photo URLs last ten minutes. Refresh quietly before expiry,
+  // and recheck after time away without tying network reads to filters.
+  useEffect(() => {
+    if (!page?.complete) return;
+    const loaded = Date.now();
+    function revalidate() {
+      if (!document.hidden && Date.now() - loaded >= 60_000) reload();
+    }
+    const timer = window.setTimeout(revalidate, 8 * 60_000);
+    document.addEventListener("visibilitychange", revalidate);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", revalidate);
+    };
+  }, [page, reload]);
   return <>
     <div className="my-5 flex flex-wrap items-center gap-3">
       <div role="group" aria-label="Photo filters" className="flex flex-wrap items-center gap-2">
@@ -217,9 +239,9 @@ function PropertyNotes({ session, property, orgName }) {
       <button className={button + " ml-auto"} onClick={reload}><RefreshCw className="h-4 w-4" />Refresh</button>
     </div>
     <div className="mb-5 grid gap-3 sm:grid-cols-[repeat(2,minmax(0,23.625rem))_minmax(max-content,1fr)] sm:gap-y-0">
-      <DetailFilter label="Elevation" all="All elevations" options={result?.page?.options?.elevations}
+      <DetailFilter label="Elevation" all="All elevations" options={page?.options?.elevations}
         value={elevation} onChange={setElevation} />
-      <DetailFilter label="Shot detail" all="All details" options={result?.page?.options?.details}
+      <DetailFilter label="Shot detail" all="All details" options={page?.options?.details}
         value={detail} onChange={setDetail} />
       <div className="flex flex-wrap items-center justify-between gap-3 sm:col-start-3 sm:row-start-2">
         <label className="flex cursor-pointer items-center gap-2 self-stretch whitespace-nowrap text-sm">
@@ -227,7 +249,7 @@ function PropertyNotes({ session, property, orgName }) {
             onChange={(e) => setAnnotated(e.target.checked)} />
           With notes only
         </label>
-        <NotesReport property={property} token={session.access_token} url={url} rows={page?.rows} reload={reload} disabled={!page?.complete || !page.total}
+        <NotesReport property={property} token={session.access_token} url={reportUrl} rows={visible} reload={reload} disabled={!page?.complete || !visible.length}
           filters={[orgName, statuses.length ? statusFilters.filter(([value]) => statuses.includes(value)).map(([, label]) => label).join(", ") : "All photos",
             page?.options?.elevations.find((v) => v.value === elevation)?.label,
             page?.options?.details.find((v) => v.value === detail)?.label, annotated && "With notes only"]} />
@@ -235,8 +257,8 @@ function PropertyNotes({ session, property, orgName }) {
     </div>
     {error ? <p role="alert" className="text-red-700">{error}</p> : !page ? <p role="status">Loading photos and notes…</p> :
       <>
-        {!page.rows.length && <p>No matching photos for this property.</p>}
-        <PhotoRows rows={page.rows} session={session} url={url} reload={reload} />
+        {page.complete && !visible.length && <p>No matching photos for this property.</p>}
+        <PhotoRows rows={visible} session={session} url={url} reload={reload} />
         {!page.complete && <p role="status" className="mt-4 text-center text-sm text-slate-500">Loading more photos…</p>}
       </>}
   </>;

@@ -39,7 +39,10 @@ export default function NotesReport({ property, token, url, filters, rows, reloa
       if (!response.headers.get("content-type")?.includes("application/pdf")) throw new Error("Unable to create the PDF.");
       const blob = await response.blob();
       const name = response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1];
-      if (!controller.signal.aborted) setPdf({ url: URL.createObjectURL(blob), name: name || "Property Report with Notes.pdf" });
+      if (!controller.signal.aborted) setPdf({
+        url: URL.createObjectURL(blob), name: name || "Property Report with Notes.pdf",
+        photoCount: rows.length, noteCount: rows.reduce((n, row) => n + row.notes.length, 0),
+      });
     } catch (error) {
       if (!controller.signal.aborted) setProblem(error.message);
     }
@@ -66,7 +69,7 @@ export default function NotesReport({ property, token, url, filters, rows, reloa
           <iframe src={pdf.url} title="PDF preview" className="min-h-0 w-full flex-1 border-0" />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-white p-4 sm:px-6">
             <p className="text-sm font-medium">
-              {count(rows.length, "photo")} · {count(rows.reduce((n, row) => n + row.notes.length, 0), "note")} · All notes included
+              {count(pdf.photoCount, "photo")} · {count(pdf.noteCount, "note")} · All notes included
             </p>
             <div className="flex flex-wrap gap-2">
               <a href={pdf.url} target="_blank" rel="noopener noreferrer" className={secondary}>Open PDF</a>
