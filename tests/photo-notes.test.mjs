@@ -1,4 +1,5 @@
 import test from "node:test";
+import sharp from "sharp";
 import assert from "node:assert/strict";
 import { filterPhotoNotes, photoNoteOptions } from "../api-lib/photoNotes.js";
 import handler, { isGuidedNotePhoto, photoNoteRows } from "../api/punch-list.js";
@@ -53,12 +54,18 @@ test("portal handler scopes Guided writes by property, report, author and prior 
   const activity = [];
   let ready = true;
   const notes = [];
+  const image = await sharp({ create: { width: 36, height: 20, channels: 3, background: "white" } }).jpeg().toBuffer();
+  let unavailable = false;
   const profile = { id: userId, email: "tester@example.org" };
   t.mock.method(globalThis, "fetch", async (input, init) => {
     const url = new URL(input);
     const table = url.pathname.split("/").pop();
     const json = (body) => Response.json(body);
     const query = url.searchParams;
+    if (table === "test.jpg") return new Response(image, {
+      status: unavailable ? 404 : 200, headers: { "content-type": "image/jpeg" },
+    });
+    if (table === "orgs") return json([{ id: orgId, name: "Example Organization" }]);
     if (table === "user") return json(profile);
     if (table === "users_profile" && init.method === "GET") {
       const ids = query.get("id") || "";
@@ -102,7 +109,7 @@ test("portal handler scopes Guided writes by property, report, author and prior 
   async function run(method, body, property = propertyId, mode = "notes") {
     const req = { method, query: { mode, orgId, propertyId: property },
       headers: { authorization: "Bearer fixture" }, body };
-    const res = { setHeader() {}, status(n) { this.code = n; return this; }, json(data) { this.data = data; } };
+    const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, send(data) { this.data = data; }, status(n) { this.code = n; return this; }, json(data) { this.data = data; } };
     await handler(req, res);
     return res;
   }
@@ -157,6 +164,26 @@ test("portal handler scopes Guided writes by property, report, author and prior 
   assert.equal(byId(25).actorEmail, "manager@example.org");
   assert.equal(byId(26).actorEmail, "Deleted user");
   assert.equal(byId(27).actorEmail, "Author unavailable");
+
+  const choices = result.data.rows.map((row) => ({
+    key: row.reportKey, notes: [row.notes[0].reportKey], reason: Boolean(row.flagReason),
+  }));
+  const generate = (selection, property = propertyId) => run("POST", { choices: selection }, property, "notes-report");
+  assert.equal((await generate(choices, id(11))).code, 403);
+  assert.equal((await generate([])).code, 400);
+  assert.equal((await generate([{ ...choices[0], notes: choices[1].notes }])).code, 409);
+  const report = await generate(choices);
+  assert.equal(report.code, 200, report.data?.error);
+  assert.equal(report.headers["Content-Type"], "application/pdf");
+  assert.match(report.headers["Cache-Control"], /no-store/);
+  assert.equal(report.data.subarray(0, 5).toString(), "%PDF-");
+  assert.equal(notes.length, 5);
+  assert.equal(activity.length, 2);
+  unavailable = true;
+  assert.equal((await generate(choices)).code, 409);
+  unavailable = false;
+  notes[0].note = "Edited while selecting";
+  assert.equal((await generate(choices)).code, 409);
 });
 
 test("most recent detail photo carries all older notes without moving their edit targets", () => {

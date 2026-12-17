@@ -28,6 +28,7 @@ import {
 import { fieldResolutionStateFromActivity, latestStatusOverride, normalizedExplicitStatus, packageTimestamp } from "../api-lib/punchListStatus.js";
 import { shouldWriteWorkflowActivity } from "../api-lib/punchListWorkflow.js";
 import { requiresFieldResolutionReview } from "../api-lib/resolutionReviewPolicy.js";
+import { buildNotesReport, reportNoteKey, reportRowKey, selectReportRows } from "../api-lib/notesReport.js";
 import { filterPhotoNotes, latestDetailRows, photoNoteOptions } from "../api-lib/photoNotes.js";
 import { mapWithConcurrency } from "../api-lib/mapWithConcurrency.js";
 import { loadActiveAttributionEmails } from "../api-lib/activeAttributionEmails.js";
@@ -4674,7 +4675,52 @@ export function photoNoteRows(issues, photos, notes, { userId, admin, canAdd, pa
   return latestDetailRows([...guided, ...issueRows], photos).filter((row) => !retired.has(row.id));
 }
 
+async function sendNotesReport(req, res, { service, auth, orgId, propertyId, property, rows, photoFor }) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch {
+    return sendJson(res, 400, { error: "Invalid report selection." });
+  }
+  if (!Array.isArray(body?.choices) || !body.choices.length) {
+    return sendJson(res, 400, { error: "Select a photo or note for the report." });
+  }
+  const selected = selectReportRows(rows, body.choices);
+  if (!selected) return sendJson(res, 409, {
+    error: "A selected photo, reason or note has changed. Refresh Notes and review your selection.",
+  });
+
+  const sources = new Map(rows.map((row) => [row.id, row]));
+  const limit = completeReportPhotoByteLimit(Math.ceil(selected.length / 2));
+  const [org, logo] = await Promise.all([
+    service.from("orgs").select("name").eq("id", orgId).is("deleted_at", null).maybeSingle(),
+    loadReportLogo(service, orgId).catch(() => null),
+  ]);
+  if (org.error || !org.data) return sendJson(res, 404, { error: "Organization unavailable." });
+  await mapWithConcurrency(selected, 3, async (item) => {
+    const url = await photoFor(sources.get(item.id));
+    item.image = await imageBufferFromUrl(url, limit);
+  });
+  if (selected.some((row) => !row.image)) {
+    return sendJson(res, 409, { error: "A selected photo is unavailable. Refresh Notes or remove it from the report." });
+  }
+  const context = { property: toProperty(property) };
+  const pdf = await buildNotesReport({
+    rows: selected, name: truncatedLine(propertyName(context)), address: truncatedLine(propertyAddress(context)),
+    orgName: truncatedLine(org.data.name), logo, scoutLogo: scoutLogoPath(),
+  });
+  if (pdf.length > 4_300_000) return sendJson(res, 413, { error: "This PDF is too large. Select fewer photos or notes." });
+  const access = await loadUserPortalPropertyAccess(service, auth.user);
+  if (!access.canAccessProperty(orgId, propertyId)) return sendJson(res, 403, { error: "Property unavailable." });
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `inline; filename="${safeFilenamePart(propertyName(context))}_Property_Report_with_Notes.pdf"`);
+  return res.status(200).send(pdf);
+}
+
 async function handlePhotoNotes(req, res) {
+  const report = getQueryValue(req, "mode") === "notes-report";
+  if (report && req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed." });
   if (!["GET", "POST", "PATCH"].includes(req.method)) return sendJson(res, 405, { error: "Method not allowed." });
   const orgId = validateUuid(scopeId(req, "orgId"));
   const propertyId = validateUuid(scopeId(req, "propertyId"));
@@ -4686,7 +4732,8 @@ async function handlePhotoNotes(req, res) {
     const service = createServiceClient();
     const access = await loadUserPortalPropertyAccess(service, auth.user);
     if (!access.canAccessProperty(orgId, propertyId)) return sendJson(res, 403, { error: "Property unavailable." });
-    const { data: property, error } = await service.from("properties").select("id")
+    const { data: property, error } = await service.from("properties")
+      .select(report ? "id,org_id,name,address_line1,city,state,postal_code" : "id")
       .eq("org_id", orgId).eq("id", propertyId).is("deleted_at", null).maybeSingle();
     if (error) throw error;
     if (!property) return sendJson(res, 404, { error: "Property unavailable." });
@@ -4697,7 +4744,7 @@ async function handlePhotoNotes(req, res) {
     const shots = () => scoped("shots", shotSelect() + ",is_guided,capture_kind,lifecycle_state,hidden_from_gallery,supersedes_shot_id");
     const reports = () => scoped("report_packages", "id,session_id,session_completed_at,completed_at").eq("status", "ready");
     const notes = () => scoped("guided_photo_notes", "id,shot_id,note,created_by,created_at,from_value");
-    if (req.method !== "GET") {
+    if (!report && req.method !== "GET") {
       if (!canAdd) return sendJson(res, 403, { error: "Note access required." });
       let body, note;
       try {
@@ -4746,6 +4793,14 @@ async function handlePhotoNotes(req, res) {
       status: getQueryValue(req, "status"), kind, onlyNotes,
       elevation: getQueryValue(req, "elevation"), detail: getQueryValue(req, "detail"),
     });
+    const photoFor = (row) => {
+      const shot = byId.get(row.shotId);
+      return row.reviewPhoto ||
+        (shot && !shot.hidden_from_gallery ? signedPreviewUrlForPhoto(service, shot) : null);
+    };
+    if (report) {
+      return await sendNotesReport(req, res, { service, auth, orgId, propertyId, property, rows, photoFor });
+    }
     const offset = Math.max(0, Number.parseInt(getQueryValue(req, "offset"), 10) || 0);
     const visibleRows = rows.slice(offset, offset + 24);
     // Resolve only the authors of visible notes. Punch List usually supplies its own attribution.
@@ -4760,13 +4815,14 @@ async function handlePhotoNotes(req, res) {
       }
     }
     const page = await mapWithConcurrency(visibleRows, 5, async (row) => {
-      const shot = byId.get(row.shotId);
-      const photo = row.reviewPhoto ||
-        (shot && !shot.hidden_from_gallery ? await signedPreviewUrlForPhoto(service, shot) : null);
-      return { ...row, photo };
+      return {
+        ...row, photo: await photoFor(row), reportKey: reportRowKey(row),
+        notes: row.notes.map((note) => ({ ...note, reportKey: reportNoteKey(note) })),
+      };
     });
     return sendJson(res, 200, { rows: page, total: rows.length, options: photoNoteOptions(details) });
   } catch {
+    if (report) return sendJson(res, 500, { error: "Unable to create the report. Please try again." });
     return sendJson(res, 500, { error: req.method === "GET" ? "Unable to load photo notes." : "Unable to save the note." });
   }
 }
@@ -4774,7 +4830,7 @@ async function handlePhotoNotes(req, res) {
 export default async function handler(req, res) {
   if (!methodAllowed(req, res, ["GET", "POST", "PATCH", "DELETE", "OPTIONS"])) return;
 
-  if (getQueryValue(req, "mode") === "notes") return handlePhotoNotes(req, res);
+  if (["notes", "notes-report"].includes(getQueryValue(req, "mode"))) return handlePhotoNotes(req, res);
   if (req.method === "POST") {
     if (getQueryValue(req, "mode") === "pdf") {
       return handleGeneratePdf(req, res);

@@ -4,6 +4,7 @@ import { supabase } from "./lib/supabaseClient";
 import { readPortalContext, selectPortalOrganizationId, writePortalContext } from "./lib/portalContext";
 import PortalNavigation from "./components/PortalNavigation";
 import { FlagReason, PhotoStatusBadge, PhotoViewer } from "./components/PhotoViewer";
+import NotesReport from "./components/NotesReport";
 import AccountMenu from "./components/AccountMenu";
 
 const button = "inline-flex items-center justify-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
@@ -159,7 +160,7 @@ function DetailFilter({ label, all, options = [], value, onChange, children }) {
   );
 }
 
-function PropertyNotes({ session, property }) {
+function PropertyNotes({ session, property, orgName }) {
   const [elevation, setElevation] = useState("");
   const [detail, setDetail] = useState("");
   const [statuses, setStatuses] = useState([]);
@@ -201,7 +202,13 @@ function PropertyNotes({ session, property }) {
           </button>
         ))}
       </div>
-      <button className={button + " ml-auto"} onClick={reload}><RefreshCw className="h-4 w-4" />Refresh</button>
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        <button className={button} onClick={reload}><RefreshCw className="h-4 w-4" />Refresh</button>
+        <NotesReport property={property} token={session.access_token} url={url} disabled={!page?.total}
+          filters={[orgName, statuses.length ? statusFilters.filter(([value]) => statuses.includes(value)).map(([, label]) => label).join(", ") : "All photos",
+            page?.options?.elevations.find((v) => v.value === elevation)?.label,
+            page?.options?.details.find((v) => v.value === detail)?.label, annotated && "With notes only"]} />
+      </div>
     </div>
     <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 sm:grid-cols-[repeat(2,minmax(0,23.625rem))_max-content]">
       <DetailFilter label="Elevation" all="All elevations" options={result?.page?.options?.elevations}
@@ -278,7 +285,8 @@ function NotesWorkspace({ session }) {
         </select>
       </label>
     </div>
-    {property && <PropertyNotes key={orgId + ":" + selected} session={session} property={property} />}
+    {property && <PropertyNotes key={orgId + ":" + selected} session={session} property={property}
+      orgName={filters.orgs.find((org) => org.id === orgId)?.name} />}
   </>;
 }
 
