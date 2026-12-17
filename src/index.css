@@ -16,6 +16,7 @@
 @source "./GalleryPage.jsx";
 @source "./NotesPage.jsx";
 @source "./components/NotesReport.jsx";
+@source "./components/ReportPreview.jsx";
 @source "./PortalAccessAdminPage.jsx";
 @source "./CustomerLifecycleAdminPage.jsx";
 @source "./DraftLocksAdminPage.jsx";

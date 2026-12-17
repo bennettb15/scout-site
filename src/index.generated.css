@@ -385,6 +385,9 @@
   .z-\[60\] {
     z-index: 60;
   }
+  .z-\[110\] {
+    z-index: 110;
+  }
   .container {
     width: 100%;
     @media (width >= 40rem) {
@@ -782,6 +785,9 @@
   }
   .shrink-0 {
     flex-shrink: 0;
+  }
+  .basis-56 {
+    flex-basis: calc(var(--spacing) * 56);
   }
   .table-fixed {
     table-layout: fixed;

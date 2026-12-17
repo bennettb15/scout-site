@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { FileText, Download, RefreshCw, X } from 'lucide-react';
+import { ReportPreviewButton } from './ReportPreview';
+import { fetchReportPdf } from '../lib/reportPdf.js';
 import { restoredComparisonSelection, matchingComparisonRequest, comparisonProgressMessage } from '../lib/tenantComparisonDisplay.js';
 
 const dateLabel = (value) => {
@@ -92,16 +94,27 @@ export default function TenantComparisonControl({ orgId, propertyId, propertyNam
     return () => { controller.abort(); clearTimeout(timer); };
   }, [configuring, endpoint, reportLabel, loading, validSelection, orgId, propertyId, accessToken, beforeId, selectedAfter, refresh]);
 
+  async function reportLink(signal) {
+    const response = await fetch(`${endpoint}?requestId=${encodeURIComponent(current.requestId)}`, {
+      headers: { Authorization: `Bearer ${accessToken}` }, signal, cache: 'no-store',
+    });
+    const body = await response.json();
+    if (!response.ok || !body.downloadUrl) {
+      if (response.status === 410) { setRequest(null); setRefresh((value) => value + 1); }
+      throw new Error(body.error || `Unable to load the ${reportLabel}.`);
+    }
+    return body;
+  }
+
+  const preview = ready && <ReportPreviewButton key={current.requestId} title={reportLabel}
+    description={propertyName} summary={`Available until ${dateLabel(current.expiresAt)}`} disabled={acting}
+    load={async (signal) => fetchReportPdf(await reportLink(signal), signal)} />;
+
   async function act() {
     setActing(true); setError('');
     try {
       if (ready) {
-        const response = await fetch(`${endpoint}?requestId=${encodeURIComponent(current.requestId)}`, { headers: { Authorization: `Bearer ${accessToken}` } });
-        const body = await response.json();
-        if (!response.ok || !body.downloadUrl) {
-          if (response.status === 410) { setRequest(null); setRefresh((value) => value + 1); }
-          throw new Error(body.error || `Unable to download the ${reportLabel}.`);
-        }
+        const body = await reportLink();
         window.location.assign(body.downloadUrl);
         setConfiguring(false);
       } else {
@@ -120,12 +133,14 @@ export default function TenantComparisonControl({ orgId, propertyId, propertyNam
 
   return <Dialog.Root open={configuring} onOpenChange={setConfiguring}>
     <section hidden={!expanded} aria-label={`${reportLabel} PDF for ${propertyName || 'this property'}`}>
+      {ready && <p className="mb-2 text-sm font-semibold text-[var(--brand)]">{reportLabel}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <button ref={actionRef} type="button" onClick={ready ? act : () => setConfiguring(true)} disabled={acting || (checking && !current)}
+        {preview}
+        <button ref={actionRef} aria-label={ready ? `Download ${reportLabel} PDF` : undefined} type="button" onClick={ready ? act : () => setConfiguring(true)} disabled={acting || (checking && !current)}
           aria-haspopup={!ready && !processing ? 'dialog' : undefined}
           className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${generationStyle}`}>
           {ready ? <Download className="h-4 w-4" /> : processing || acting || checking ? <RefreshCw className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-          {ready ? `Download ${reportLabel} PDF` : processing ? `Processing ${reportLabel}…` : acting ? `Requesting ${reportLabel}…` : checking ? `Checking ${reportLabel}…` : `Generate ${reportLabel} PDF`}
+          {ready ? 'Download' : processing ? `Processing ${reportLabel}…` : acting ? `Requesting ${reportLabel}…` : checking ? `Checking ${reportLabel}…` : `Generate ${reportLabel} PDF`}
         </button>
         {(ready || processing) && <button type="button" onClick={() => setConfiguring(true)} className="text-sm font-semibold text-[var(--brand)] underline-offset-4 hover:underline">Change dates</button>}
       </div>
@@ -159,12 +174,15 @@ export default function TenantComparisonControl({ orgId, propertyId, propertyNam
           </label>}
           {loading && <p role="status" className="text-sm text-foreground/65">Loading report versions…</p>}
           {versions.length < 2 && !loading && <p className="text-sm text-foreground/65">Two report versions are needed for a comparison.</p>}
-          <p className="text-sm text-foreground/65">Larger properties may take longer. You can close this popup or leave the page while your report is prepared. Downloads remain available for 24 hours after completion.</p>
-          <button type="button" disabled={acting || loading || processing || (checking && !ready) || !validSelection} onClick={act}
-            className={`inline-flex min-h-10 w-fit items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${generationStyle}`}>
-            {ready ? <Download className="h-4 w-4" /> : processing || acting || checking ? <RefreshCw className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-            {ready ? `Download ${reportLabel} PDF` : processing ? `Processing ${reportLabel}…` : acting ? 'Requesting…' : checking ? 'Checking report status…' : `Generate ${reportLabel} PDF`}
-          </button>
+          <p className="text-sm text-foreground/65">Larger properties may take longer. You can close this popup or leave the page while your report is prepared. You can preview or download the PDF for 24 hours after completion.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {preview}
+            <button type="button" aria-label={ready ? `Download ${reportLabel} PDF` : undefined} disabled={acting || loading || processing || (checking && !ready) || !validSelection} onClick={act}
+              className={`inline-flex min-h-10 w-fit items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${generationStyle}`}>
+              {ready ? <Download className="h-4 w-4" /> : processing || acting || checking ? <RefreshCw className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+              {ready ? 'Download' : processing ? `Processing ${reportLabel}…` : acting ? 'Requesting…' : checking ? 'Checking report status…' : `Generate ${reportLabel} PDF`}
+            </button>
+          </div>
           {processing && <p role="status" className="text-sm text-foreground/65">{comparisonProgressMessage(current, delayed)}</p>}
           {ready && <p className="text-sm text-foreground/65">Available until {dateLabel(current.expiresAt)}.</p>}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

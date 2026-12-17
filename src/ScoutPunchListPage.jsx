@@ -21,6 +21,8 @@ import {
 import { hasSupabaseConfig, supabase } from "./lib/supabaseClient";
 import AccountMenu from "./components/AccountMenu";
 import PortalNavigation from "./components/PortalNavigation";
+import { ReportPreviewButton } from "./components/ReportPreview";
+import { fetchReportPdf, reportBlob } from "./lib/reportPdf";
 import ReviewedReportsControl from "./components/ReviewedReportsControl";
 import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import {
@@ -4675,6 +4677,28 @@ function IssueRow({
   );
 }
 
+function PunchReportResult({ result, onDismiss }) {
+  const { title, description, summary, pdf, problem, downloadUrl } = result;
+  return <section aria-label={title} className="flex flex-wrap items-center gap-3 rounded-xl border bg-slate-50 p-3 text-sm">
+    <div className="min-w-0 flex-1 basis-56" role="status">
+      <p className="font-semibold">{title}</p>
+      <p className="break-words text-slate-600">{description} · {summary}</p>
+      {problem ? <p className="text-red-700">{problem}</p> : !pdf &&
+        <p>Preparing PDF… Keep this page open. You can continue working here.</p>}
+    </div>
+    {(pdf || problem) && <div className="flex flex-wrap items-center gap-2">
+      {pdf && <ReportPreviewButton title={title} description={description} summary={summary} pdf={pdf} />}
+      {(pdf || downloadUrl) && <a className="punch-report-button" href={pdf?.url || downloadUrl}
+        download={pdf?.name || true} aria-label={"Download " + title}>
+        <Download className="size-4" />Download
+      </a>}
+      <button type="button" onClick={onDismiss} aria-label={"Dismiss " + title} className="p-2">
+        <X className="size-4" />
+      </button>
+    </div>}
+  </section>;
+}
+
 export function PunchReportModal({
   open,
   tradeItems,
@@ -5032,7 +5056,21 @@ export default function ScoutPunchListPage() {
   const [activeNoteEditId, setActiveNoteEditId] = useState("");
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportSelectedTrades, setReportSelectedTrades] = useState({});
-  const [reportGenerating, setReportGenerating] = useState(false);
+  const [reports, setReports] = useState({});
+  const reportTask = useRef(null);
+  const reportScope = sessionCacheScope(session) + "|" + selectedOrgId;
+  const reportGenerating = Object.values(reports).some((item) => !item.pdf && !item.problem);
+  const tradePdf = reports.trade?.pdf;
+  const statusPdf = reports.status?.pdf;
+  useEffect(() => () => { if (tradePdf) URL.revokeObjectURL(tradePdf.url); }, [tradePdf]);
+  useEffect(() => () => { if (statusPdf) URL.revokeObjectURL(statusPdf.url); }, [statusPdf]);
+  useEffect(() => {
+    setReports({});
+    return () => {
+      reportTask.current?.abort();
+      reportTask.current = null;
+    };
+  }, [reportScope]);
   const [reportComplete, setReportComplete] = useState(false);
   const [reportPropertyId, setReportPropertyId] = useState("");
   const [reportStatuses, setReportStatuses] = useState(defaultReportStatuses);
@@ -5336,7 +5374,6 @@ export default function ScoutPunchListPage() {
         setActiveNoteEditId("");
         setReportModalOpen(false);
         setReportSelectedTrades({});
-        setReportGenerating(false);
         setFiltersReady(false);
       }
       bootstrapTokenRef.current = nextBootstrapScope;
@@ -5372,7 +5409,6 @@ export default function ScoutPunchListPage() {
       setActiveNoteEditId("");
       setReportModalOpen(false);
       setReportSelectedTrades({});
-      setReportGenerating(false);
       setFiltersReady(false);
     }
   }, [session?.access_token]);
@@ -5475,7 +5511,6 @@ export default function ScoutPunchListPage() {
     setActiveNoteEditId("");
     setReportModalOpen(false);
     setReportSelectedTrades({});
-    setReportGenerating(false);
   }
 
   async function handleRefresh() {
@@ -6017,11 +6052,25 @@ export default function ScoutPunchListPage() {
     if (!session?.access_token || !selectedOrgId || (!complete && selectedReportTradeIds.length === 0)) return;
     const selectedStatusIds = availableReportStatusOptions.filter((option) => reportStatuses[option.id]).map((option) => option.id);
     if (complete && (!reportProperty || reportProperty === ALL || selectedStatusIds.length === 0)) return;
-    setReportGenerating(true);
+    if (reportTask.current) return;
+    const type = complete ? "status" : "trade";
+    const labels = complete ? availableReportStatusOptions.filter((item) => reportStatuses[item.id])
+      : reportTradeItems.filter((item) => selectedReportTradeIds.includes(item.id));
+    const result = {
+      scope: reportScope,
+      title: complete ? "Punch List by Status" : "Punch List by Trade",
+      description: reportProperty === ALL ? "All properties" : propertyOptions.find((p) => p.id === reportProperty)?.label || "Selected property",
+      summary: labels.map((item) => item.label).join(", "),
+    };
+    const controller = new AbortController();
+    reportTask.current = controller;
+    setReportModalOpen(false);
+    setReports((previous) => ({ ...previous, [type]: result }));
+    let downloadUrl;
     setPunchListError("");
     try {
       const response = await fetch("/api/punch-list?mode=pdf", {
-        method: "POST",
+        method: "POST", signal: controller.signal,
         headers: {
           Authorization: `Bearer ${session.access_token}`,
           "Content-Type": "application/json",
@@ -6043,31 +6092,28 @@ export default function ScoutPunchListPage() {
         throw new Error(body.error || "Unable to generate punch list PDF.");
       }
 
+      let file;
       if (complete) {
         const body = await response.json();
-        if (!body.downloadUrl) throw new Error('Unable to prepare complete punchlist download.');
-        setReportModalOpen(false);
-        window.location.assign(body.downloadUrl);
-        return;
+        if (!body.downloadUrl) throw new Error("Unable to prepare the status PDF.");
+        downloadUrl = body.downloadUrl;
+        file = await fetchReportPdf(body, controller.signal);
+      } else {
+        file = {
+          blob: await reportBlob(response),
+          name: filenameFromContentDisposition(response.headers.get("content-disposition"), "Punch_List_Report.pdf"),
+        };
       }
-      const blob = await response.blob();
-      const filename = filenameFromContentDisposition(
-        response.headers.get("content-disposition"),
-        "Punch_List_Report.pdf"
-      );
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = downloadUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(downloadUrl);
-      setReportModalOpen(false);
+      if (controller.signal.aborted) return;
+      const pdf = { name: file.name, url: URL.createObjectURL(file.blob) };
+      setReports((previous) => ({ ...previous, [type]: { ...result, pdf } }));
     } catch (error) {
-      setPunchListError(error.message || "Unable to generate punch list PDF.");
+      if (controller.signal.aborted) return;
+      const problem = downloadUrl ? "Preview unavailable. Download the PDF or generate it again."
+        : error.message || "Unable to generate punch list PDF.";
+      setReports((previous) => ({ ...previous, [type]: { ...result, problem, downloadUrl } }));
     } finally {
-      setReportGenerating(false);
+      if (reportTask.current === controller) reportTask.current = null;
     }
   }
 
@@ -6613,8 +6659,8 @@ export default function ScoutPunchListPage() {
         )}
 
         {session && (
-          <section className="grid gap-4">
-            <div className="flex flex-col gap-3 rounded-lg border border-border bg-background px-4 py-3 shadow-sm md:flex-row md:items-center md:justify-between">
+          <section className="grid grid-cols-1 gap-4">
+            <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background px-4 py-3 shadow-sm md:flex-row md:items-center md:justify-between">
               <div className="text-sm text-foreground/70">
                 Signed in as{" "}
                 <span className="font-semibold text-foreground">
@@ -6624,7 +6670,7 @@ export default function ScoutPunchListPage() {
                   {compactCount(filteredRows.length, "visible issue")}.
                 </span>
               </div>
-              <div className="punch-report-actions">
+              <div className="punch-report-actions min-w-0">
                 <button
                   type="button"
                   onClick={handleOpenReportModal}
@@ -6632,7 +6678,7 @@ export default function ScoutPunchListPage() {
                   aria-busy={reportGenerating}
                   className="punch-report-button"
                 >
-                  <Download className="h-4 w-4" />
+                  <FileText className="h-4 w-4" />
                   Generate Punch List by Trade
                 </button>
                 <button
@@ -6643,8 +6689,8 @@ export default function ScoutPunchListPage() {
                   title="Choose Open, Pending Review, or Resolved items for one property"
                   className="punch-report-button"
                 >
-                  <Download className="h-4 w-4" />
-                  {reportGenerating ? "Preparing PDF…" : "Generate Punch List by Status"}
+                  <FileText className="h-4 w-4" />
+                  Generate Punch List by Status
                 </button>
                 <div className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-border bg-slate-50 p-1" aria-label="Issue status">
                   <button
@@ -6692,6 +6738,13 @@ export default function ScoutPunchListPage() {
                 </div>
               </div>
             </div>
+
+            {Object.entries(reports).map(([type, result]) => result.scope === reportScope &&
+              <PunchReportResult key={type} result={result} onDismiss={() => setReports((previous) => {
+                const next = { ...previous };
+                delete next[type];
+                return next;
+              })} />)}
 
             {showPunchListSummary && (
               <PunchListSummaryBand
