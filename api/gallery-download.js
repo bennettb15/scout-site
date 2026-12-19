@@ -1,4 +1,4 @@
-import { RECOVERY_BUCKET, recoveries, recoveryLabel, recoveryPath } from "../api-lib/galleryRecovery.js";
+import { recoveries, recoveryLabel, recoveryObject } from "../api-lib/galleryRecovery.js";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
@@ -116,8 +116,8 @@ export default async function handler(req, res) {
       if (historical) {
         const photo = historical.manifest.find((row) => row.id === item.photoId);
         if (!photo) return sendJson(res, 404, { error: "Selected photo not found." });
-        const { data, error } = await service.storage.from(RECOVERY_BUCKET)
-          .download(recoveryPath(historical.session_id, photo));
+        const { bucket, path } = recoveryObject(historical.session_id, photo);
+        const { data, error } = await service.storage.from(bucket).download(path);
         if (error || !data) throw new Error("Original unavailable.");
         const filename = uniqueFilename(`${filenameDate(photo.capturedAt)} - ${safeFilename(recoveryLabel(photo))}.jpg`, usedNames);
         entries.push({ filename, data: Buffer.from(await data.arrayBuffer()) });

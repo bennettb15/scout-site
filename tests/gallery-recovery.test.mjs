@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { recoveries, recoveryPhotos, recoverySummary, recoveryPath } from "../api-lib/galleryRecovery.js";
+import { recoveries, recoveryPhotos, recoverySummary, recoveryPath, recoveryObject } from "../api-lib/galleryRecovery.js";
 import { uniquePropertySessions, selectedGalleryPhotos } from "../src/lib/galleryData.js";
 
 const sid = "12121212-1111-4222-8333-444444444444";
@@ -25,6 +25,24 @@ test("Gallery preserves capture order and includes recovered originals in the no
   assert.equal(photos[0].latitude,undefined);
   assert.deepEqual(selectedGalleryPhotos(sessions,{[sid]:{photos}},{[sid]:[id]}),[{packageId:sid,photoId:id}]);
   assert.throws(()=>recoveryPath(sid,{...photo,id:"../other"}));
+});
+
+test("existing and late originals use their own buckets and reject foreign paths", async () => {
+  const originalPath = `sessions/${sid}/shots/${id}/photo.jpg`;
+  const first = {...photo, originalPath};
+  const second = {...photo, id: "12121212-1111-4222-8333-666666666666"};
+  const service = {storage:{from(bucket) {
+    return {createSignedUrls(paths) {
+      return {data:paths.map(path=>({path,signedUrl:bucket + "/" + path}))};
+    }};
+  }}};
+  const photos = await recoveryPhotos(service, {...row, manifest:[first,second]});
+  assert.equal(photos[0].previewUrl, "scoutcapture-originals/" + originalPath);
+  assert.equal(photos[1].previewUrl, "scoutcapture-recovered/" + recoveryPath(sid,second));
+  for (const path of [originalPath.replace(sid,id), originalPath.replace(id,second.id),
+    originalPath + "/../bad", originalPath + "/%2fother", originalPath + "?other"]) {
+    assert.throws(() => recoveryObject(sid, {...first, originalPath:path}));
+  }
 });
 
 test("unfinished, cross-organization and cross-property recoveries stay out of Gallery", async () => {
