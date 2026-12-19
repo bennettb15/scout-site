@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import originalPhotoDownloadHandler from "../api/original-photo-download.js";
 import originalPhotosDownloadHandler from "../api/original-photos-download.js";
+import recoveredGalleryHandler from "../api/recovered-gallery.js";
 import originalPhotosHandler from "../api/original-photos.js";
 import portalAdminMeHandler from "../api/admin/me.js";
 import portalAccessAdminHandler from "../api/admin/portal-access.js";
@@ -139,6 +140,10 @@ const vite = spawn(
 
 const server = createServer(async (req, res) => {
   try {
+    if (req.url?.startsWith("/api/recovered-gallery")) {
+      await recoveredGalleryHandler(makeRequest(req.url, req), makeResponse(res));
+      return;
+    }
     if (req.url?.startsWith("/api/report-packages")) {
       await reportPackagesHandler(makeRequest(req.url, req), makeResponse(res));
       return;

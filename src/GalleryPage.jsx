@@ -21,6 +21,12 @@ function propertyLabel(property) {
   return property.name && location ? `${property.name} · ${location}` : property.name || location || "Property";
 }
 
+function photosURL(item) {
+  return item.recovered
+    ? `/api/recovered-gallery?propertyId=${encodeURIComponent(item.property.id)}&sessionId=${encodeURIComponent(item.id)}`
+    : `/api/original-photos?packageId=${encodeURIComponent(item.id)}`;
+}
+
 function photoLabel(photo) {
   return photo.displayName || "Property photo";
 }
@@ -130,19 +136,22 @@ export default function GalleryPage() {
     const controller = new AbortController();
     if (switched) setPackagesLoading(true);
     const params = new URLSearchParams({ orgId: property.orgId, history: "all" });
-    getJson(reads, `/api/report-packages?${params}`, controller.signal)
-      .then((body) => {
+    Promise.all([
+      getJson(reads, `/api/report-packages?${params}`, controller.signal),
+      getJson(reads, `/api/recovered-gallery?propertyId=${encodeURIComponent(property.id)}`, controller.signal)
+        .catch(() => null),
+    ]).then(([body, history]) => {
         if (controller.signal.aborted) return;
         if (!Array.isArray(body.packages)) throw new Error("Unable to load gallery sessions.");
         requestedPhotos.current.clear();
-        setPackagesError("");
+        setPackagesError(history ? "" : "Recovered photos could not load. Refresh to retry.");
         setHistoryCapped(body.packages.filter((item) => item.property?.id === property.id).length >= 50);
-        setPackages(uniquePropertySessions(body.packages, property.id));
+        setPackages(uniquePropertySessions([...body.packages, ...(history?.sessions || [])], property.id));
       })
       .catch((error) => { if (error.name !== "AbortError") { setPackages([]); setPhotosByPackage({}); setPackagesError(error.message || "Unable to load gallery sessions."); } })
       .finally(() => { if (!controller.signal.aborted) setPackagesLoading(false); });
     return () => controller.abort();
-  }, [session?.access_token, propertyId, property?.orgId, reads, revision]);
+  }, [session?.access_token, propertyId, property, reads, revision]);
 
   const propertyPackages = useMemo(() => packages.filter((item) => item.property?.id === propertyId), [packages, propertyId]);
   const years = useMemo(() => [...new Set(propertyPackages.map((item) => {
@@ -160,12 +169,13 @@ export default function GalleryPage() {
     if (!session?.access_token || !property) return;
     const controller = new AbortController();
     const pending = new Set();
+    const requested = requestedPhotos.current;
     for (const item of visiblePackages) {
-      if (requestedPhotos.current.has(item.id)) continue;
-      requestedPhotos.current.add(item.id);
+      if (requested.has(item.id)) continue;
+      requested.add(item.id);
       pending.add(item.id);
       setPhotosByPackage((current) => current[item.id]?.photos.length ? current : { ...current, [item.id]: { loading: true, photos: [], error: "" } });
-      getJson(reads, `/api/original-photos?packageId=${encodeURIComponent(item.id)}`, controller.signal)
+      getJson(reads, photosURL(item), controller.signal)
         .then((body) => {
           pending.delete(item.id);
           if (controller.signal.aborted) return;
@@ -181,9 +191,9 @@ export default function GalleryPage() {
     }
     return () => {
       controller.abort();
-      for (const id of pending) requestedPhotos.current.delete(id);
+      for (const id of pending) requested.delete(id);
     };
-  }, [session?.access_token, propertyId, visiblePackages, reads]);
+  }, [session?.access_token, property, visiblePackages, reads]);
 
   const groups = useMemo(() => {
     const result = [];
@@ -248,7 +258,7 @@ export default function GalleryPage() {
           if (cached && !cached.loading && !cached.error && Array.isArray(cached.photos)) {
             return [item.id, cached.photos];
           }
-          const body = await getJson(reads, `/api/original-photos?packageId=${encodeURIComponent(item.id)}`, controller.signal);
+          const body = await getJson(reads, photosURL(item), controller.signal);
           if (!Array.isArray(body.photos)) throw new Error("Unable to load all photos for this date.");
           return [item.id, [...new Map(body.photos.map((photo) => [photo.id, photo])).values()]];
         }));
@@ -417,7 +427,7 @@ export default function GalleryPage() {
             {actionError && <div className="gallery-panel gallery-error" role="alert">{actionError}</div>}
             {!packagesLoading && !packagesError && propertyPackages.length === 0 && <div className="gallery-panel gallery-empty">No gallery photos are available for this property yet.</div>}
             {!packagesLoading && !packagesError && propertyPackages.length > 0 && filteredPackages.length === 0 && <div className="gallery-panel gallery-empty">No photos match this year.</div>}
-            {!packagesLoading && !packagesError && groups.map((group) => <section className="gallery-month" key={group.month} aria-label={group.month}>
+            {!packagesLoading && groups.map((group) => <section className="gallery-month" key={group.month} aria-label={group.month}>
               <h2>{group.month}</h2>
               {group.packages.map((item, index) => {
                 const photoState = photosByPackage[item.id];

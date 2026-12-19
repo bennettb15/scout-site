@@ -1,3 +1,4 @@
+import { RECOVERY_BUCKET, recoveries, recoveryLabel, recoveryPath } from "../api-lib/galleryRecovery.js";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
@@ -47,7 +48,7 @@ function filenameDate(value) {
 }
 
 function safeFilename(value) {
-  return String(value || "").replace(/[\/\\:*?"<>|\x00-\x1F]+/g, " ").replace(/\s+/g, " ").trim();
+  return String(value || "").replace(/[/\\:*?"<>|\p{Cc}]+/gu, " ").replace(/\s+/g, " ").trim();
 }
 
 export default async function handler(req, res) {
@@ -88,10 +89,13 @@ export default async function handler(req, res) {
       .is("deleted_at", null);
     if (packagesError) return sendJson(res, 500, { error: "Unable to prepare gallery download." });
     const packagesById = new Map((packageRows || []).map((row) => [row.id, row]));
-    if (packagesById.size !== packageIds.length) return sendJson(res, 404, { error: "Selected report not found." });
+    const missing = packageIds.filter((id) => !packagesById.has(id));
+    const recovered = new Map((missing.length ? await recoveries(service,property,missing) : [])
+      .map((row) => [row.session_id,row]));
+    if (packagesById.size + recovered.size !== packageIds.length) return sendJson(res, 404, { error: "Selected visit not found." });
 
-    const photoIds = [...new Set(selection.photos.map((item) => item.photoId))];
-    const { data: shotRows, error: shotsError } = await service
+    const photoIds = [...new Set(selection.photos.filter((item) => !recovered.has(item.packageId)).map((item) => item.photoId))];
+    const { data: shotRows, error: shotsError } = !photoIds.length ? { data: [] } : await service
       .from("shots")
       .select("id,org_id,property_id,session_id,building,elevation,detail_type,angle_index,shot_key,storage_bucket,storage_path,upload_state,deleted_at,captured_at,is_flagged,reason,priority")
       .in("id", photoIds)
@@ -108,6 +112,17 @@ export default async function handler(req, res) {
     const entries = [];
     const usedNames = new Set();
     for (const item of selection.photos) {
+      const historical = recovered.get(item.packageId);
+      if (historical) {
+        const photo = historical.manifest.find((row) => row.id === item.photoId);
+        if (!photo) return sendJson(res, 404, { error: "Selected photo not found." });
+        const { data, error } = await service.storage.from(RECOVERY_BUCKET)
+          .download(recoveryPath(historical.session_id, photo));
+        if (error || !data) throw new Error("Original unavailable.");
+        const filename = uniqueFilename(`${filenameDate(photo.capturedAt)} - ${safeFilename(recoveryLabel(photo))}.jpg`, usedNames);
+        entries.push({ filename, data: Buffer.from(await data.arrayBuffer()) });
+        continue;
+      }
       const reportPackage = packagesById.get(item.packageId);
       const shot = shotsById.get(item.photoId);
       if (!reportPackage || !shot || shot.session_id !== reportPackage.session_id ||
