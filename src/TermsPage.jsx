@@ -57,7 +57,7 @@ const terms = {
   software: {
     title: "U.S. Software Subscription Terms",
     label: "Organization use of Scout Capture",
-    intro: "These proposed terms describe access to Scout Capture and the Reports Portal by a subscribing organization in the United States. An organization may use the software for documentation, inspections, or other work it is authorized to perform. A software subscription does not include an on-site visit by Scout unless Scout separately accepts an Ohio service order.",
+    intro: "These proposed terms describe access to Scout Capture and the Reports Portal by a subscribing organization in the United States. An organization may use the software for documentation, inspections, or other work it is authorized to perform. A software subscription does not include an on-site visit by Scout.",
     sections: [
       {
         id: "software-access",
@@ -144,15 +144,10 @@ export default function TermsPage({ kind }) {
             </section>
           ))}
         </div>
-        <section className="terms-related">
-          <h2>The other SCOUT offering</h2>
-          <p>
-            {kind === "service" ? "Organizations using Scout Capture for their own work should review the " : "For Ohio documentation work performed by Scout, review the "}
-            <a href={kind === "service" ? "/terms/software" : "/terms/service"}>
-              {kind === "service" ? "Software Subscription Terms" : "Ohio Documentation Service Terms"}
-            </a>.
-          </p>
-        </section>
+        {kind === "service" && <section className="terms-related">
+          <h2>Scout Capture software</h2>
+          <p>Organizations using Scout Capture for their own work should review the <a href="/terms/software">Software Subscription Terms</a>.</p>
+        </section>}
       </main>
       <footer className="terms-footer">
         © {new Date().getFullYear()} Scout Systems LLC · <a href="/">Home</a> · <a href="/privacy">Privacy Policy</a>

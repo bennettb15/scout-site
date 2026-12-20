@@ -81,6 +81,7 @@
 .sc-service-uses > div { display: grid; grid-template-columns: 155px 1fr; gap: 22px; padding: 18px 0; border-bottom: 1px solid var(--sc-line); }
 .sc-service-uses h3 { margin: 0; color: var(--sc-navy); font-size: 15px; line-height: 1.35; }
 .sc-service-uses p { margin: 0; color: var(--sc-muted); font-size: 14px; line-height: 1.55; }
+.sc-demo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 18px 26px; }
 .sc-process-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 38px; border-top: 1px solid var(--sc-line); }
 .sc-process-steps > div { padding-top: 28px; }
 .sc-process-steps span { display: inline-flex; align-items: center; justify-content: center; width: 39px; height: 39px; border: 1px solid #adbbcc; border-radius: 50%; color: var(--sc-blue); font-size: 11px; font-weight: 800; }

@@ -1,38 +1,39 @@
 import React, { useEffect, useState } from "react";
-import { ArrowRight, ChevronDown, Download, Mail, Menu, Phone, X } from "lucide-react";
+import { ArrowRight, ChevronDown, Mail, Menu, Phone, X } from "lucide-react";
 import "./ScoutMarketingSite.css";
 
 const APP_STORE_URL = "https://apps.apple.com/us/app/scout-capture-by-scout/id6761496506";
 const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.scoutsystems.scoutcapture";
 const SOFTWARE_INTEREST = "Scout Capture software";
-const OHIO_INTEREST = "Ohio documentation service";
+const ONSITE_DEMO_INTEREST = "Onsite demo (Central Ohio)";
+const ONLINE_DEMO_INTEREST = "Online demo";
 const PHONE = "(614) 321-9845";
 const EMAIL = "hello@scoutclear.com";
 
 const questions = [
   {
-    question: "Is SCOUT a home or property inspection service?",
-    answer: "SCOUT's Ohio service provides photographic documentation of agreed, accessible areas and may flag visible conditions factually. It does not include testing, measurements, diagnoses, or repair recommendations.",
+    question: "Does SCOUT perform inspections for my company?",
+    answer: "Scout Capture is software your organization uses for its own work. Your team decides what to document and is responsible for any inspections, findings, and customer reports.",
   },
   {
     question: "Can my company use Scout Capture for its own inspections?",
     answer: "Yes, if your organization is authorized to perform that work. Your company controls its fieldwork, findings, reports, licensing, and customer agreements. SCOUT provides the software; it does not perform or approve your inspection.",
   },
   {
-    question: "Where are the two offerings available?",
-    answer: "Scout Capture software is for organizations in the United States. SCOUT's on-site documentation service is offered in Ohio, currently focused on the Columbus area.",
+    question: "Where is Scout Capture available, and how can I see a demo?",
+    answer: "Scout Capture is available to organizations across the United States. Teams in Central Ohio can request an onsite demo; teams elsewhere can request an online meeting.",
   },
   {
     question: "Can I compare reports and track flagged items?",
-    answer: "Yes. In the Reports Portal, you can compare visit reports and use the separate punch list report to follow flagged items over time. For recurring Ohio service, SCOUT can also note visible changes from earlier documentation.",
+    answer: "Yes. In the Reports Portal, you can compare visit reports and use the separate punch list report to follow flagged items over time.",
   },
   {
-    question: "Do you go on roofs or enter restricted areas?",
-    answer: "Only when access is explicitly provided and the area is safe and reasonably accessible. Otherwise, documentation is limited to accessible vantage points.",
+    question: "What will you show in a demo?",
+    answer: "We can walk through capturing property photos and notes in Scout Capture, then show how your team reviews reports and flagged items in the Reports Portal.",
   },
   {
-    question: "How quickly do you deliver Ohio service records?",
-    answer: "Typical turnaround is 24–72 hours, depending on scope and photo volume. Ask us about priority turnaround for time-sensitive work.",
+    question: "How do I arrange a demo?",
+    answer: "Send us a request using the form below. Include your team's location if you'd like an onsite demo in Central Ohio, and we'll follow up to find a time.",
   },
 ];
 
@@ -44,7 +45,7 @@ function formatPhone(value) {
 }
 
 function emptyForm() {
-  return { interest: [], name: "", company: "", email: "", phone: "", propertyAddress: "", message: "", website: "" };
+  return { interest: [], name: "", company: "", email: "", phone: "", demoLocation: "", message: "", website: "" };
 }
 
 export default function ScoutMarketingSite() {
@@ -54,7 +55,7 @@ export default function ScoutMarketingSite() {
   const [interestError, setInterestError] = useState(false);
 
   useEffect(() => {
-    document.title = "SCOUT | Property Documentation Service & Software";
+    document.title = "SCOUT | Scout Capture Property Documentation Software";
   }, []);
 
   function setField(field, value) {
@@ -69,7 +70,7 @@ export default function ScoutMarketingSite() {
     setForm((previous) => ({
       ...previous,
       interest: [interest],
-      propertyAddress: interest === OHIO_INTEREST ? previous.propertyAddress : "",
+      demoLocation: interest === ONSITE_DEMO_INTEREST ? previous.demoLocation : "",
     }));
     document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" });
   }
@@ -99,7 +100,7 @@ export default function ScoutMarketingSite() {
 
   const navigation = [
     ["Scout Capture", "#software"],
-    ["Ohio service", "#services"],
+    ["Demos", "#demos"],
     ["FAQ", "#faq"],
   ];
 
@@ -139,10 +140,10 @@ export default function ScoutMarketingSite() {
           <div className="sc-container sc-hero-content">
             <p className="sc-eyebrow sc-eyebrow-light">Property documentation, made useful</p>
             <h1 id="sc-hero-title">Document the property.<br />Move the work forward.</h1>
-            <p>Use Scout Capture and the Reports Portal with your team across the U.S., or have SCOUT document an Ohio property for you.</p>
+            <p>Use Scout Capture and the Reports Portal to keep your team’s property records organized. Available across the U.S., with onsite demos in Central Ohio and online meetings elsewhere.</p>
             <div className="sc-hero-actions">
               <a className="sc-button sc-button-white" href="#software">Explore Scout Capture <ArrowRight size={17} aria-hidden="true" /></a>
-              <a className="sc-text-link sc-text-link-light" href="#services">Explore Ohio service <ArrowRight size={17} aria-hidden="true" /></a>
+              <a className="sc-text-link sc-text-link-light" href="#demos">See demo options <ArrowRight size={17} aria-hidden="true" /></a>
             </div>
           </div>
         </section>
@@ -192,44 +193,46 @@ export default function ScoutMarketingSite() {
               <div><span>PUNCHLIST VISIT</span><h3>Focus on the issues.</h3><p>Flag specific items with photos and notes without documenting the whole property.</p></div>
               <div><span>REPORTS PORTAL</span><h3>Give the team the record.</h3><p>Compare visit reports and follow flagged items over time in their separate punch list report.</p></div>
             </div>
-            <p className="sc-software-note">Organizations may use the software for documentation or other work they are authorized to perform, including inspections. Each organization is responsible for its work, licenses, and customer agreements. Software access does not include an on-site SCOUT visit.</p>
+            <p className="sc-software-note">Organizations may use the software for documentation or other work they are authorized to perform, including inspections. Each organization is responsible for its work, licenses, and customer agreements.</p>
           </div>
         </section>
 
-        <section className="sc-section sc-service" id="services" aria-labelledby="sc-service-title">
+        <section className="sc-section sc-service" id="demos" aria-labelledby="sc-service-title">
           <div className="sc-container">
             <div className="sc-service-grid">
-              <div className="sc-service-photo-wrap"><img src="/process-document.jpg" alt="Documenting a property on site" loading="lazy" /></div>
+              <div className="sc-service-photo-wrap"><img src="/process-document.jpg" alt="A field professional using Scout Capture at a property" loading="lazy" /></div>
               <div className="sc-service-content">
-                <p className="sc-eyebrow">SCOUT’s Ohio field service</p>
-                <h2 id="sc-service-title">Our team visits the property.<br />Your team gets the record.</h2>
-                <p className="sc-service-intro">Book a one-time or recurring visit in Columbus and surrounding areas. Our field team photographs agreed, accessible areas so your team has a visual record to revisit.</p>
+                <p className="sc-eyebrow">See Scout Capture in action</p>
+                <h2 id="sc-service-title">See how the app works.<br />Find the right fit for your team.</h2>
+                <p className="sc-service-intro">We’ll walk through Scout Capture and the Reports Portal with your team, answer questions, and show how the tools fit your property workflow.</p>
                 <div className="sc-service-uses">
-                  <div><h3>Commercial exteriors</h3><p>Elevations, entries, rooflines from ground vantage points, windows, drainage, and key site features.</p></div>
-                  <div><h3>Multifamily &amp; HOA</h3><p>Common areas, building envelopes, amenities, and recurring condition tracking across visits.</p></div>
-                  <div><h3>Tenant turnovers</h3><p>A consistent visual baseline for move-in, move-out, and follow-up, with indexed photos and notes.</p></div>
+                  <div><h3>Central Ohio</h3><p>Request an onsite demo. We can meet your team in person and walk through the app together.</p></div>
+                  <div><h3>Outside Central Ohio</h3><p>Request an online meeting to see the app and Reports Portal from wherever your team works.</p></div>
+                  <div><h3>Built for your workflow</h3><p>Bring questions about property documentation, punch lists, and sharing reports with your team.</p></div>
                 </div>
-                <button className="sc-button sc-button-navy" type="button" onClick={() => openContactFor(OHIO_INTEREST)}>Discuss an Ohio visit <ArrowRight size={16} aria-hidden="true" /></button>
+                <div className="sc-demo-actions">
+                  <button className="sc-button sc-button-navy" type="button" onClick={() => openContactFor(ONSITE_DEMO_INTEREST)}>Request an onsite demo <ArrowRight size={16} aria-hidden="true" /></button>
+                  <button className="sc-text-link" type="button" onClick={() => openContactFor(ONLINE_DEMO_INTEREST)}>Request an online meeting <ArrowRight size={16} aria-hidden="true" /></button>
+                </div>
               </div>
             </div>
             <div className="sc-service-journey">
               <div className="sc-service-journey-head">
-                <p className="sc-eyebrow">How the visit works</p>
-                <a className="sc-text-link" href="/scout-sample-report.pdf" target="_blank" rel="noopener noreferrer"><Download size={17} aria-hidden="true" /> View a sample report</a>
+                <p className="sc-eyebrow">What we can show you</p>
               </div>
               <div className="sc-service-journey-steps">
-                <div><span>01</span><div><h4>Plan the scope</h4><p>Tell us which areas and details matter. We confirm access, coverage, and timing.</p></div></div>
-                <div><span>02</span><div><h4>Document on site</h4><p>Our field team captures wide context and closer detail in agreed, accessible areas.</p></div></div>
-                <div><span>03</span><div><h4>Receive the record</h4><p>Get time-stamped photos, an indexed PDF with observations, and the visit scope for reference.</p></div></div>
+                <div><span>01</span><div><h4>Capture a visit</h4><p>See how Scout Capture organizes property photos, locations, and notes.</p></div></div>
+                <div><span>02</span><div><h4>Flag an item</h4><p>Follow an issue from the field app into a punch list report.</p></div></div>
+                <div><span>03</span><div><h4>Review the report</h4><p>See how your team compares visits and shares the record in the Reports Portal.</p></div></div>
               </div>
             </div>
-            <p className="sc-service-disclaimer">SCOUT documents observable features as they appear at the time of service. Deliverables are visual records for reference and comparison, not evaluation.</p>
+            <p className="sc-service-disclaimer">Onsite demos are available by request in Central Ohio. Online meetings are available to teams across the U.S.</p>
           </div>
         </section>
 
         <section className="sc-section sc-faq" id="faq" aria-labelledby="sc-faq-title">
           <div className="sc-container sc-faq-grid">
-            <div className="sc-faq-intro"><p className="sc-eyebrow">Questions, answered</p><h2 id="sc-faq-title">The details behind the work.</h2><p>Have a question about the app or the Ohio service? We’re happy to talk it through.</p></div>
+            <div className="sc-faq-intro"><p className="sc-eyebrow">Questions, answered</p><h2 id="sc-faq-title">The details behind the work.</h2><p>Have a question about Scout Capture or a demo? We’re happy to talk it through.</p></div>
             <div className="sc-faq-list">
               {questions.map(({ question, answer }) => (
                 <details key={question}><summary>{question}<ChevronDown size={19} aria-hidden="true" /></summary><p>{answer}</p></details>
@@ -243,26 +246,26 @@ export default function ScoutMarketingSite() {
             <div className="sc-contact-intro">
               <p className="sc-eyebrow sc-eyebrow-light">Start a conversation</p>
               <h2 id="sc-contact-title">Let’s make the next step clear.</h2>
-              <p>Tell us how your team would use Scout Capture or what Ohio property you need documented. We’ll help you find the right path.</p>
+              <p>Tell us how your team would use Scout Capture or request a demo. We’ll follow up to find the right next step.</p>
               <div className="sc-direct-contact"><a href={`mailto:${EMAIL}`}><Mail size={17} aria-hidden="true" />{EMAIL}</a><a href={`tel:${PHONE.replace(/[^0-9+]/g, "")}`}><Phone size={17} aria-hidden="true" />{PHONE}</a></div>
             </div>
             <form className="sc-contact-form" onSubmit={submitContact}>
               <h3>Tell us what you’re working on</h3>
               <input className="sc-honeypot" type="text" value={form.website} onChange={(event) => setField("website", event.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" />
               <fieldset className="sc-interest-field"><legend>I’m interested in</legend><div className="sc-interest-options">
-                {[SOFTWARE_INTEREST, OHIO_INTEREST].map((interest) => <label key={interest}><input type="checkbox" checked={form.interest.includes(interest)} onChange={(event) => {
+                {[SOFTWARE_INTEREST, ONSITE_DEMO_INTEREST, ONLINE_DEMO_INTEREST].map((interest) => <label key={interest}><input type="checkbox" checked={form.interest.includes(interest)} onChange={(event) => {
                   setInterestError(false);
                   setStatus("idle");
                   setForm((previous) => {
                     const selected = event.target.checked ? [...previous.interest, interest] : previous.interest.filter((item) => item !== interest);
-                    return { ...previous, interest: selected, propertyAddress: selected.includes(OHIO_INTEREST) ? previous.propertyAddress : "" };
+                    return { ...previous, interest: selected, demoLocation: selected.includes(ONSITE_DEMO_INTEREST) ? previous.demoLocation : "" };
                   });
                 }} />{interest}</label>)}
               </div>{interestError && <p className="sc-form-error" role="alert">Select at least one option.</p>}</fieldset>
               <div className="sc-form-row"><label>Name<input value={form.name} onChange={(event) => setField("name", event.target.value)} placeholder="Your name" autoComplete="name" required /></label><label>Company / HOA<input value={form.company} onChange={(event) => setField("company", event.target.value)} placeholder="Company or HOA" autoComplete="organization" /></label></div>
               <div className="sc-form-row"><label>Email<input type="email" value={form.email} onChange={(event) => setField("email", event.target.value)} placeholder="name@company.com" autoComplete="email" required /></label><label>Phone<input value={form.phone} onChange={(event) => setField("phone", formatPhone(event.target.value))} placeholder="(###) ###-####" inputMode="tel" autoComplete="tel" /></label></div>
-              {form.interest.includes(OHIO_INTEREST) && <label>Property address (Ohio service only)<input value={form.propertyAddress} onChange={(event) => setField("propertyAddress", event.target.value)} placeholder="Street, City, State" autoComplete="street-address" /></label>}
-              <label>What would you like to do?<textarea value={form.message} onChange={(event) => setField("message", event.target.value)} placeholder="Tell us about the property or how your team would use Scout Capture." rows="4" required /></label>
+              {form.interest.includes(ONSITE_DEMO_INTEREST) && <label>Your team’s location (city, state)<input value={form.demoLocation} onChange={(event) => setField("demoLocation", event.target.value)} placeholder="Columbus, Ohio" autoComplete="address-level2" required /></label>}
+              <label>What would you like to do?<textarea value={form.message} onChange={(event) => setField("message", event.target.value)} placeholder="Tell us about your team and what you’d like to see in a demo." rows="4" required /></label>
               <button className="sc-button sc-button-navy sc-submit" type="submit" disabled={status === "sending"}>{status === "sending" ? "Sending…" : "Send message"}<ArrowRight size={16} aria-hidden="true" /></button>
               {status === "success" && <p className="sc-form-success" role="status">Thanks — your message was sent. We’ll reply shortly.</p>}
               {status === "error" && <p className="sc-form-error" role="alert">Something went wrong. Please try again or call us.</p>}
@@ -271,7 +274,7 @@ export default function ScoutMarketingSite() {
         </section>
       </main>
 
-      <footer className="sc-footer"><div className="sc-container sc-footer-main"><div><img src="/Scout Only Logo Navy Dark NEW.png" alt="SCOUT" /><p>Ohio documentation service · U.S. software access</p></div><nav aria-label="Footer navigation"><a href="#software">Scout Capture</a><a href="#services">Ohio service</a><a href="#faq">FAQ</a><a href="/reports">Client Portal</a><a href="/privacy">Privacy Policy</a></nav></div><div className="sc-container sc-footer-bottom"><span>© {new Date().getFullYear()} Scout Systems LLC. All rights reserved.</span><span>SCOUT’s Ohio service provides visual documentation. Organizations using Scout Capture perform and are responsible for their own work.</span></div></footer>
+      <footer className="sc-footer"><div className="sc-container sc-footer-main"><div><img src="/Scout Only Logo Navy Dark NEW.png" alt="SCOUT" /><p>Scout Capture software · Available across the U.S.</p></div><nav aria-label="Footer navigation"><a href="#software">Scout Capture</a><a href="#demos">Demos</a><a href="#faq">FAQ</a><a href="/reports">Client Portal</a><a href="/privacy">Privacy Policy</a></nav></div><div className="sc-container sc-footer-bottom"><span>© {new Date().getFullYear()} Scout Systems LLC. All rights reserved.</span><span>Organizations using Scout Capture perform and are responsible for their own work.</span></div></footer>
     </div>
   );
 }

@@ -44,7 +44,7 @@ export default async function handler(req, res) {
       interest,
       name,
       company,
-      propertyAddress,
+      demoLocation,
       email,
       phone,
       message,
@@ -63,7 +63,7 @@ export default async function handler(req, res) {
     const safeCompany = escapeHtml(String(company || "").trim()).slice(0, 200);
     const safeEmail = escapeHtml(String(email).trim()).slice(0, 200);
     const safePhone = escapeHtml(String(phone || "").trim()).slice(0, 40);
-    const safePropertyAddress = escapeHtml(String(propertyAddress || "").trim()).slice(0, 300);
+    const safeDemoLocation = escapeHtml(String(demoLocation || "").trim()).slice(0, 200);
     const safeMessage = escapeHtml(String(message).trim()).slice(0, 5000);
 
     const toAddress = process.env.CONTACT_TO_EMAIL;     // where you receive inquiries
@@ -88,7 +88,7 @@ html: `
     <p><strong>Email:</strong> ${safeEmail}</p>
     ${safePhone ? `<p><strong>Phone:</strong> ${safePhone}</p>` : ""}
     ${safeCompany ? `<p><strong>Company / HOA:</strong> ${safeCompany}</p>` : ""}
-    ${safePropertyAddress ? `<p><strong>Property address:</strong> ${safePropertyAddress}</p>` : ""}
+    ${safeDemoLocation ? `<p><strong>Team location:</strong> ${safeDemoLocation}</p>` : ""}
     
 
     <hr/>
