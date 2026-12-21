@@ -13,15 +13,15 @@ const EMAIL = "hello@scoutclear.com";
 const questions = [
   {
     question: "Does SCOUT perform inspections for my company?",
-    answer: "Scout Capture is software your organization uses for its own work. Your team decides what to document and is responsible for any inspections, findings, and customer reports.",
+    answer: "No. Your organization uses the software for its own work. Your team decides what to document and is responsible for any inspections, findings, and customer reports.",
   },
   {
-    question: "Can my company use Scout Capture for its own inspections?",
+    question: "Can my company use the app for its own inspections?",
     answer: "Yes, if your organization is authorized to perform that work. Your company controls its fieldwork, findings, reports, licensing, and customer agreements. SCOUT provides the software; it does not perform or approve your inspection.",
   },
   {
     question: "Where is Scout Capture available, and how can I see a demo?",
-    answer: "Scout Capture is available to organizations across the United States. Teams in Central Ohio can request an onsite demo; teams elsewhere can request an online meeting.",
+    answer: "The software is available to organizations across the United States. Teams in Central Ohio can request an onsite demo; teams elsewhere can request an online meeting.",
   },
   {
     question: "Can I compare reports and track flagged items?",
@@ -29,7 +29,7 @@ const questions = [
   },
   {
     question: "What will you show in a demo?",
-    answer: "We can walk through capturing property photos and notes in Scout Capture, then show how your team reviews reports and flagged items in the Reports Portal.",
+    answer: "We can walk through capturing property photos and notes in the app, then show how your team reviews reports and flagged items in the Reports Portal.",
   },
   {
     question: "How do I arrange a demo?",
@@ -142,7 +142,7 @@ export default function ScoutMarketingSite() {
             <h1 id="sc-hero-title">Document the property.<br />Move the work forward.</h1>
             <p>Use Scout Capture and the Reports Portal to keep your team’s property records organized. Available across the U.S., with onsite demos in Central Ohio and online meetings elsewhere.</p>
             <div className="sc-hero-actions">
-              <a className="sc-button sc-button-white" href="#software">Explore Scout Capture <ArrowRight size={17} aria-hidden="true" /></a>
+              <a className="sc-button sc-button-white" href="#software">Explore the app <ArrowRight size={17} aria-hidden="true" /></a>
               <a className="sc-text-link sc-text-link-light" href="#demos">See demo options <ArrowRight size={17} aria-hidden="true" /></a>
             </div>
           </div>
@@ -155,7 +155,7 @@ export default function ScoutMarketingSite() {
               <h2 id="sc-bridge-title">A clear record of conditions and issues, visit after visit.</h2>
             </div>
             <div className="sc-bridge-content">
-              <p>Scout Capture organizes each visit’s photos by location, detail, and angle. Flagged issues keep their photos and notes together, giving your team a consistent record to review as conditions change.</p>
+              <p>Each visit’s photos are organized by location, detail, and angle. Flagged issues keep their photos and notes together, giving your team a consistent record to review as conditions change.</p>
               <div><strong>Property managers</strong><span>Document conditions across maintenance visits, routine property monitoring, and tenant turnovers, with organized photos your team can use for follow-up.</span></div>
               <div><strong>General contractors</strong><span>Flag punch list items on site with photos and notes, then review what remains open with the team.</span></div>
             </div>
@@ -170,7 +170,7 @@ export default function ScoutMarketingSite() {
                   <img src="/scout-capture-app-icon.png" alt="" />
                   <span>SCOUT CAPTURE <small>THE FIELD APP</small></span>
                 </div>
-                <p className="sc-eyebrow sc-eyebrow-light">Scout Capture software · U.S.</p>
+                <p className="sc-eyebrow sc-eyebrow-light">Property documentation software · U.S.</p>
                 <h2 id="sc-software-title">One walk-through.<br /><em>A clearer way forward.</em></h2>
                 <p className="sc-software-lead">Choose a Full Documentation session, a focused Punchlist Visit, or both for the same property. Photos stay organized, and flagged issues keep their notes for the team that follows.</p>
                 <div className="sc-product-actions">
@@ -202,9 +202,9 @@ export default function ScoutMarketingSite() {
             <div className="sc-service-grid">
               <div className="sc-service-photo-wrap"><img src="/process-document.jpg" alt="A field professional using Scout Capture at a property" loading="lazy" /></div>
               <div className="sc-service-content">
-                <p className="sc-eyebrow">See Scout Capture in action</p>
+                <p className="sc-eyebrow">A closer look</p>
                 <h2 id="sc-service-title">See how the app works.<br />Find the right fit for your team.</h2>
-                <p className="sc-service-intro">We’ll walk through Scout Capture and the Reports Portal with your team, answer questions, and show how the tools fit your property workflow.</p>
+                <p className="sc-service-intro">We’ll walk through the field app and Reports Portal with your team, answer questions, and show how the tools fit your property workflow.</p>
                 <div className="sc-service-uses">
                   <div><h3>Central Ohio</h3><p>Request an onsite demo. We can meet your team in person and walk through the app together.</p></div>
                   <div><h3>Outside Central Ohio</h3><p>Request an online meeting to see the app and Reports Portal from wherever your team works.</p></div>
@@ -221,7 +221,7 @@ export default function ScoutMarketingSite() {
                 <p className="sc-eyebrow">What we can show you</p>
               </div>
               <div className="sc-service-journey-steps">
-                <div><span>01</span><div><h4>Capture a visit</h4><p>See how Scout Capture organizes property photos, locations, and notes.</p></div></div>
+                <div><span>01</span><div><h4>Capture a visit</h4><p>See how the app organizes property photos, locations, and notes.</p></div></div>
                 <div><span>02</span><div><h4>Flag an item</h4><p>Follow an issue from the field app into a punch list report.</p></div></div>
                 <div><span>03</span><div><h4>Review the report</h4><p>See how your team compares visits and shares the record in the Reports Portal.</p></div></div>
               </div>
@@ -232,7 +232,7 @@ export default function ScoutMarketingSite() {
 
         <section className="sc-section sc-faq" id="faq" aria-labelledby="sc-faq-title">
           <div className="sc-container sc-faq-grid">
-            <div className="sc-faq-intro"><p className="sc-eyebrow">Questions, answered</p><h2 id="sc-faq-title">The details behind the work.</h2><p>Have a question about Scout Capture or a demo? We’re happy to talk it through.</p></div>
+            <div className="sc-faq-intro"><p className="sc-eyebrow">Questions, answered</p><h2 id="sc-faq-title">The details behind the work.</h2><p>Have a question about the app or a demo? We’re happy to talk it through.</p></div>
             <div className="sc-faq-list">
               {questions.map(({ question, answer }) => (
                 <details key={question}><summary>{question}<ChevronDown size={19} aria-hidden="true" /></summary><p>{answer}</p></details>
@@ -246,7 +246,7 @@ export default function ScoutMarketingSite() {
             <div className="sc-contact-intro">
               <p className="sc-eyebrow sc-eyebrow-light">Start a conversation</p>
               <h2 id="sc-contact-title">Let’s make the next step clear.</h2>
-              <p>Tell us how your team would use Scout Capture or request a demo. We’ll follow up to find the right next step.</p>
+              <p>Tell us how your team would use the app or request a demo. We’ll follow up to find the right next step.</p>
               <div className="sc-direct-contact"><a href={`mailto:${EMAIL}`}><Mail size={17} aria-hidden="true" />{EMAIL}</a><a href={`tel:${PHONE.replace(/[^0-9+]/g, "")}`}><Phone size={17} aria-hidden="true" />{PHONE}</a></div>
             </div>
             <form className="sc-contact-form" onSubmit={submitContact}>
@@ -274,7 +274,7 @@ export default function ScoutMarketingSite() {
         </section>
       </main>
 
-      <footer className="sc-footer"><div className="sc-container sc-footer-main"><div><img src="/Scout Only Logo Navy Dark NEW.png" alt="SCOUT" /><p>Scout Capture software · Available across the U.S.</p></div><nav aria-label="Footer navigation"><a href="#software">Scout Capture</a><a href="#demos">Demos</a><a href="#faq">FAQ</a><a href="/reports">Client Portal</a><a href="/privacy">Privacy Policy</a></nav></div><div className="sc-container sc-footer-bottom"><span>© {new Date().getFullYear()} Scout Systems LLC. All rights reserved.</span><span>Organizations using Scout Capture perform and are responsible for their own work.</span></div></footer>
+      <footer className="sc-footer"><div className="sc-container sc-footer-main"><div><img src="/Scout Only Logo Navy Dark NEW.png" alt="SCOUT" /><p>Property documentation software · Available across the U.S.</p></div><nav aria-label="Footer navigation"><a href="#software">Scout Capture</a><a href="#demos">Demos</a><a href="#faq">FAQ</a><a href="/reports">Client Portal</a><a href="/privacy">Privacy Policy</a></nav></div><div className="sc-container sc-footer-bottom"><span>© {new Date().getFullYear()} Scout Systems LLC. All rights reserved.</span><span>Organizations using the software perform and are responsible for their own work.</span></div></footer>
     </div>
   );
 }
