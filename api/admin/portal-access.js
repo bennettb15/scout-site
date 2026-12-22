@@ -45,6 +45,7 @@ import {
   membershipNeedsRequiredAdminRepair,
   membershipSummary,
   normalizePortalAccessRole,
+  seedNewOrgAdminReportEmailDefaults,
   visiblePortalPeopleForActor,
   wouldRemoveLastOwner,
 } from "../../api-lib/portalAdminAccess.js";
@@ -307,7 +308,7 @@ function publicProperty(row) {
   };
 }
 
-async function ensureRequiredAdminOrgAccess(service, orgRows, actorId) {
+async function ensureRequiredAdminOrgAccess(service, orgRows, actorId, { newOrg = false } = {}) {
   const orgIds = [...new Set((orgRows || []).map((row) => row.id).filter(Boolean))];
   if (!orgIds.length) return { repairedCount: 0, missingAdminEmails: [] };
 
@@ -352,12 +353,18 @@ async function ensureRequiredAdminOrgAccess(service, orgRows, actorId) {
     }
   }
 
-  if (!rowsToRepair.length) return { repairedCount: 0, missingAdminEmails };
+  if (rowsToRepair.length) {
+    const { error: repairError } = await service
+      .from("org_memberships")
+      .upsert(rowsToRepair, { onConflict: "org_id,user_id" });
+    if (repairError) throw repairError;
+  }
 
-  const { error: repairError } = await service
-    .from("org_memberships")
-    .upsert(rowsToRepair, { onConflict: "org_id,user_id" });
-  if (repairError) throw repairError;
+  if (newOrg) {
+    for (const orgId of orgIds) {
+      await seedNewOrgAdminReportEmailDefaults(service, orgId, adminUsers, actorId);
+    }
+  }
 
   return { repairedCount: rowsToRepair.length, missingAdminEmails };
 }
@@ -1475,7 +1482,7 @@ async function createOrganization(req, res, context) {
       .single();
 
     if (createError) throw createError;
-    await ensureRequiredAdminOrgAccess(context.service, [org], context.user.id);
+    await ensureRequiredAdminOrgAccess(context.service, [org], context.user.id, { newOrg: true });
 
     return sendJson(res, 201, {
       org: {

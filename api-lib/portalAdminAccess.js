@@ -87,6 +87,24 @@ export function isApprovedAdminEmail(email) {
   return adminEmailSet().has(normalizeEmail(email));
 }
 
+export async function seedNewOrgAdminReportEmailDefaults(service, orgId, adminUsers, actorId) {
+  const defaultAdminEmails = new Set(DEFAULT_ADMIN_EMAILS);
+  const rows = adminUsers
+    .filter((user) => defaultAdminEmails.has(normalizeEmail(user.email)))
+    .map((user) => ({
+      org_id: orgId,
+      user_id: user.id,
+      report_ready_enabled: false,
+      updated_by: actorId,
+    }));
+  if (!rows.length) return;
+
+  const { error } = await service
+    .from("report_email_user_preferences")
+    .upsert(rows, { onConflict: "org_id,user_id", ignoreDuplicates: true });
+  if (error) throw error;
+}
+
 export function visiblePortalPeopleForActor(rows, isPlatformAdmin) {
   return isPlatformAdmin ? rows : rows.filter((row) => !isApprovedAdminEmail(row.email));
 }

@@ -9,6 +9,7 @@ import {
   membershipNeedsRequiredAdminRepair,
   membershipSummary,
   portalAccessRoleLabel,
+  seedNewOrgAdminReportEmailDefaults,
   wouldRemoveLastOwner,
 } from "../api-lib/portalAdminAccess.js";
 import {
@@ -48,6 +49,35 @@ import {
 
 const orgId = "11111111-1111-4111-8111-111111111111";
 const userId = "22222222-2222-4222-8222-222222222222";
+
+test("new organizations default both Scout owner accounts off for report emails", async () => {
+  const writes = [];
+  const service = {
+    from(table) {
+      assert.equal(table, "report_email_user_preferences");
+      return {
+        async upsert(rows, options) {
+          writes.push({ rows, options });
+          return { error: null };
+        },
+      };
+    },
+  };
+
+  await seedNewOrgAdminReportEmailDefaults(service, orgId, [
+    { id: "brian-id", email: "BRIAN@SCOUTCLEAR.COM" },
+    { id: "bennett-id", email: "bennettb15@gmail.com" },
+    { id: "other-id", email: "other-admin@example.com" },
+  ], "actor-id");
+
+  assert.deepEqual(writes, [{
+    rows: [
+      { org_id: orgId, user_id: "brian-id", report_ready_enabled: false, updated_by: "actor-id" },
+      { org_id: orgId, user_id: "bennett-id", report_ready_enabled: false, updated_by: "actor-id" },
+    ],
+    options: { onConflict: "org_id,user_id", ignoreDuplicates: true },
+  }]);
+});
 
 function mapsFor(email) {
   return {
