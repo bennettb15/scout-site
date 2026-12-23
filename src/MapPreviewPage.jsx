@@ -48,17 +48,19 @@ function fitView(points, size) {
 }
 
 function IssueBreakdownChart({ rows }) {
+  const [showAll, setShowAll] = useState(false);
   const bars = useMemo(() => issueBreakdown(rows), [rows]);
   if (!bars.length) return <p className="map-chart-empty">No flagged issues recorded.</p>;
-  return <ol className="map-chart" aria-label="Flagged issues by detail">
-    {bars.map((bar) => <li key={bar.label}>
+  return <><ol className="map-chart" aria-label="Flagged issues by detail">
+    {bars.slice(0, showAll ? undefined : 5).map((bar) => <li key={bar.label}>
       <div className="map-chart-label"><span>{bar.label}</span><strong>{bar.count}</strong></div>
       <div className="map-chart-track" aria-hidden="true"><span style={{ width: `${bar.width}%` }} /></div>
     </li>)}
-  </ol>;
+  </ol>{bars.length > 5 && <button type="button" className="map-chart-more" onClick={() => setShowAll(!showAll)}>
+    {showAll ? "Show top 5" : `Show ${bars.length - 5} more details`}</button>}</>;
 }
 
-function MapCanvas({ markers, selectedId, onSelect }) {
+function MapCanvas({ markers, selectedId, onSelect, onReset, resetKey }) {
   const ref = useRef(null);
   const gesture = useMemo(() => createMapGesture(), []);
   const frame = useRef(0);
@@ -77,7 +79,7 @@ function MapCanvas({ markers, selectedId, onSelect }) {
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
   const visiblePoints = markers.map((marker) => marker.point);
   const pointKey = markers.map((marker) => `${marker.id}:${marker.point.latitude}:${marker.point.longitude}`).join("|");
-  useEffect(() => { setView(fitView(visiblePoints, size)); }, [pointKey, size.width, size.height]);
+  useEffect(() => { setView(fitView(visiblePoints, size)); }, [pointKey, size.width, size.height, resetKey]);
   const { tiles, left, top, tileSize, tileZoom } = mapTiles(view, size);
   function changeZoom(delta) { setView((current) => ({ ...current, zoom: Math.max(3, Math.min(17, current.zoom + delta)) })); }
   function pointerDown(event) {
@@ -113,11 +115,11 @@ function MapCanvas({ markers, selectedId, onSelect }) {
         : `${marker.label}: ${marker.count} flagged issues`;
       return <button key={marker.id} type="button" className={`map-pin ${marker.kind} ${selectedId === marker.id ? "selected" : ""}`}
         style={{ left: x, top: y }} title={description} aria-label={description}
-        onClick={() => onSelect(marker.id)}><strong>{marker.count}</strong><span>{marker.label}</span></button>;
+        onClick={() => onSelect(marker.id)}><strong>{marker.count}</strong></button>;
     })}
-    <div className="map-controls"><button type="button" aria-label="Zoom in" onClick={() => changeZoom(1)}>+</button>
+    <div className="map-controls"><button type="button" className="map-reset" onClick={onReset}>Reset view</button>
+      <button type="button" aria-label="Zoom in" onClick={() => changeZoom(1)}>+</button>
       <button type="button" aria-label="Zoom out" onClick={() => changeZoom(-1)}>−</button></div>
-    <div className="map-touch-hint">Use two fingers to move or pinch · Tap a marker with one finger</div>
     <div className="map-attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors</div>
   </div>;
 }
@@ -134,6 +136,8 @@ export default function MapPreviewPage() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [resetKey, setResetKey] = useState(0);
   const token = session?.access_token;
 
   useEffect(() => {
@@ -152,7 +156,7 @@ export default function MapPreviewPage() {
     }).catch((cause) => { if (active) setError(cause.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [token, reads, revision]);
+  }, [token, reads, revision, refreshKey]);
 
   const org = orgs.find((item) => item.id === orgId);
   const properties = org?.properties || [];
@@ -177,7 +181,7 @@ export default function MapPreviewPage() {
       .catch((cause) => { if (active) setError(cause.message); })
       .finally(() => { if (active) setLoadedDataOrgId(orgId); });
     return () => { active = false; };
-  }, [orgId, token, reads, revision]);
+  }, [orgId, token, reads, revision, refreshKey]);
 
   const insights = useMemo(() => buildInsights(properties, rows, inspections.inspectedPropertyIds),
     [properties, rows, inspections]);
@@ -223,9 +227,13 @@ export default function MapPreviewPage() {
   return <main className="map-page"><div className="map-shell">
     <div className="map-heading"><div><span className="map-eyebrow">PRIVATE PREVIEW</span><h1>Portfolio map &amp; insights</h1>
       <p>Explore property locations, flagged issues, and patterns across cities.</p></div>
-      <button type="button" className="map-refresh" onClick={() => location.reload()}><RefreshCw size={15} /> Refresh</button></div>
+      <button type="button" className="map-refresh" onClick={() => { reads.clear(); setRefreshKey((key) => key + 1); }}><RefreshCw size={15} /> Refresh</button></div>
     <div className="map-toolbar">
-      <label>Organization<select value={orgId} onChange={(event) => { setOrgId(event.target.value); setSelectedId(""); setCity(""); }}>
+      <label>Organization<select value={orgId} onChange={(event) => {
+        const nextOrgId = event.target.value;
+        writePortalContext(session, { orgId: nextOrgId, propertyId: "" });
+        setOrgId(nextOrgId); setSelectedId(""); setCity("");
+      }}>
         {orgs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
     </div>
     {error && <p className="map-error" role="alert">{error}</p>}
@@ -233,17 +241,19 @@ export default function MapPreviewPage() {
       ? <p className="map-loading">Loading property and issue history…</p> : !error && <>
     <div className="map-layout">
       <div className="map-main">
-        <MapCanvas markers={markers} selectedId={city ? selectedId : ""} onSelect={(id) => {
+        <MapCanvas markers={markers} selectedId={city ? selectedId : ""} resetKey={resetKey}
+          onReset={() => { setCity(""); setSelectedId(""); setQuery(""); setResetKey((key) => key + 1); }} onSelect={(id) => {
           if (city) setSelectedId(selectedId === id ? "" : id);
           else { setCity(id); setSelectedId(""); }
         }} />
         <p className="map-footnote">{city
-          ? `Showing approximate ZIP-area locations for properties in ${city}. Select a marker for property details.`
-          : "Map numbers show properties by city. Select a city marker to see issue counts for each property."}
+          ? `Showing ${city}. Tap a number for property details.`
+          : "Numbers show properties by city. Tap one to explore its properties."}
           {city && <button type="button" onClick={() => { setCity(""); setSelectedId(""); }}> Show all cities</button>}
-          <span> Locations from <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> postal data; markers are approximate. Issue counts include recorded flagged issues at every resolution status.</span></p>
+          <span> Use two fingers to move or pinch. Locations are approximate.</span></p>
+        <details className="map-notes"><summary>Map data notes</summary><p>Locations use <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> postal data. Issue counts include recorded flags at every resolution status.</p></details>
       </div>
-      <aside className="map-sidebar"><div className="map-section-title"><h2>{selected ? "Property details" : "Properties"}</h2><span>{shownProperties.length} shown</span></div>
+      <aside className="map-sidebar"><div className="map-section-title"><h2>{selected ? "Property details" : city ? `Properties in ${city}` : "Properties"}</h2><span>{shownProperties.length} shown</span></div>
         {selected ? <div className="map-selected"><button type="button" className="map-back" onClick={() => setSelectedId("")}>← All properties</button>
           <h3>{selected.name || "Unnamed property"}</h3><p>{[selected.addressLine1, selected.city, selected.state, selected.postalCode].filter(Boolean).join(", ")}</p>
           <div className="map-selected-count"><strong>{selectedIssues.length}</strong><span>flagged issues, any resolution</span></div>

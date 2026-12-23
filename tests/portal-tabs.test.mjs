@@ -29,12 +29,12 @@ test("normal tab links stay in the portal, while browser and deep-link behavior 
   }
 });
 
-test("revisiting five fresh tabs does not restart a single view or request", () => {
+test("revisiting fresh tabs does not restart a single view or request", () => {
   let state = home();
   for (let i = 0; i < 2; i++) for (const path of Object.keys(portalTitles)) {
     state = visitTab(state, path, scope, 20);
   }
-  assert.equal(Object.keys(state.views).length, 5);
+  assert.equal(Object.keys(state.views).length, Object.keys(portalTitles).length);
   for (const [path, view] of Object.entries(state.views)) {
     assert.equal(view.key, path === notes ? 0 : 1);
     assert.equal(view.revision, 0);

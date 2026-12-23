@@ -1,10 +1,11 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { buildInsights, cityName } from "./lib/insightsModel";
 import "./InsightsPreviewPage.css";
 
 const percent = (rate) => rate == null ? "—" : `${Math.round(rate * 100)}%`;
 
 export default function InsightsSections({ properties, rows, inspections, city, onCityChange }) {
+  const [showAllDetails, setShowAllDetails] = useState(false);
   const all = useMemo(() => buildInsights(properties, rows, inspections.inspectedPropertyIds),
     [properties, rows, inspections]);
   const scopedProperties = useMemo(() => city
@@ -23,11 +24,13 @@ export default function InsightsSections({ properties, rows, inspections, city, 
       <section className="insights-card insights-details"><div className="insights-section-heading"><div>
         <h2>{city ? `What appears most in ${city}?` : "What appears most often?"}</h2>
         <p>Properties affected by capture detail · all resolution statuses</p></div></div>
-        {scoped.details.length ? <div className="insights-bars">{scoped.details.map((item) => <div className="insights-bar" key={item.name}>
+        {scoped.details.length ? <div className="insights-bars">{scoped.details.slice(0, showAllDetails ? undefined : 5).map((item) => <div className="insights-bar" key={item.name}>
           <span className="insights-bar-top"><strong>{item.name}</strong><b>{item.affected} <small>properties</small></b></span>
           <span className="insights-bar-track"><span style={{ width: `${item.rate == null ? 0 : item.rate * 100}%` }} /></span>
           <span className="insights-bar-bottom">{percent(item.rate)} of {scoped.inspected} inspected · {item.issues} issues</span>
-        </div>)}</div> : <p className="insights-empty">No flagged issues recorded for this selection.</p>}
+        </div>)}{scoped.details.length > 5 && <button type="button" className="insights-more" onClick={() => setShowAllDetails(!showAllDetails)}>
+          {showAllDetails ? "Show top 5" : `Show ${scoped.details.length - 5} more details`}</button>}</div>
+          : <p className="insights-empty">No flagged issues recorded for this selection.</p>}
       </section>
       <section className="insights-card insights-cities"><div className="insights-section-heading"><div>
         <h2>Compare cities</h2><p>Tap a city to filter the map and details.</p></div>

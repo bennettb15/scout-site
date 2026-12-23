@@ -19,6 +19,7 @@
 .insights-bar-track{display:block;height:10px;margin:9px 0 6px;overflow:hidden;border-radius:7px;background:#e7edf3}
 .insights-bar-track span{display:block;height:100%;border-radius:7px;background:#4b789a}
 .insights-bar-bottom{display:block;font-size:11px;color:#78869a}
+.insights-more{justify-self:start;margin-top:5px;color:#315882;font-size:12px;font-weight:700;text-decoration:underline}
 .insights-table-wrap{overflow-x:auto}
 .insights-cities table{width:100%;border-collapse:collapse;min-width:490px;font-size:12px}
 .insights-cities th,.insights-cities td{padding:12px 10px;border-bottom:1px solid #e8edf2;text-align:left}
