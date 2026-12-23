@@ -5,6 +5,7 @@ import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import { cityMarkers, propertyMarkers } from "./lib/mapPreviewModel";
 import { createMapGesture } from "./lib/mapGesture";
 import { pointWorld, viewForGesture, worldPoint } from "./lib/mapProjection";
+import { issueBreakdown } from "./lib/mapIssueBreakdown";
 import "./MapPreviewPage.css";
 
 const TILE = 256;
@@ -44,16 +45,15 @@ function fitView(points, size) {
   return initialView;
 }
 
-function IssueTags({ rows }) {
-  const counts = new Map();
-  for (const row of rows) {
-    const trade = String(row.trade || "General").trim() || "General";
-    counts.set(trade, (counts.get(trade) || 0) + 1);
-  }
-  const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3);
-  return top.length ? <div className="map-issue-tags">{top.map(([trade, count]) =>
-    <span key={trade}>{trade} <strong>{count}</strong></span>)}</div>
-    : <span className="map-empty-issues">No matching issues</span>;
+function IssueBreakdownChart({ rows }) {
+  const bars = useMemo(() => issueBreakdown(rows), [rows]);
+  if (!bars.length) return <p className="map-chart-empty">No flagged issues recorded.</p>;
+  return <ol className="map-chart" aria-label="Flagged issues by detail">
+    {bars.map((bar) => <li key={bar.label}>
+      <div className="map-chart-label"><span>{bar.label}</span><strong>{bar.count}</strong></div>
+      <div className="map-chart-track" aria-hidden="true"><span style={{ width: `${bar.width}%` }} /></div>
+    </li>)}
+  </ol>;
 }
 
 function MapCanvas({ markers, selectedId, onSelect }) {
@@ -107,8 +107,8 @@ function MapCanvas({ markers, selectedId, onSelect }) {
       const x = projected.x - left; const y = projected.y - top;
       if (x < -40 || y < -40 || x > size.width + 40 || y > size.height + 40) return null;
       const description = marker.kind === "city"
-        ? `${marker.label}: ${marker.count} properties, ${marker.issueCount} matching issues`
-        : `${marker.label}: ${marker.count} matching issues`;
+        ? `${marker.label}: ${marker.count} properties, ${marker.issueCount} flagged issues`
+        : `${marker.label}: ${marker.count} flagged issues`;
       return <button key={marker.id} type="button" className={`map-pin ${marker.kind} ${selectedId === marker.id ? "selected" : ""}`}
         style={{ left: x, top: y }} title={description} aria-label={description}
         onClick={() => onSelect(marker.id)}><strong>{marker.count}</strong><span>{marker.label}</span></button>;
@@ -125,9 +125,9 @@ export default function MapPreviewPage() {
   const [orgs, setOrgs] = useState([]);
   const [orgId, setOrgId] = useState("");
   const [rows, setRows] = useState([]);
+  const [loadedIssuesOrgId, setLoadedIssuesOrgId] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [city, setCity] = useState("");
-  const [status, setStatus] = useState("open");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -157,27 +157,28 @@ export default function MapPreviewPage() {
     if (!orgId || !token) return;
     let active = true;
     setRows([]);
-    reads.read(`/api/punch-list?orgId=${encodeURIComponent(orgId)}`).then(async (response) => {
+    setLoadedIssuesOrgId("");
+    setError("");
+    reads.read(`/api/punch-list?mode=map-summary&orgId=${encodeURIComponent(orgId)}`).then(async (response) => {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "Unable to load issues.");
       return body.rows || [];
     }).then((items) => { if (active) setRows(items); })
-      .catch((cause) => { if (active) setError(cause.message); });
+      .catch((cause) => { if (active) setError(cause.message); })
+      .finally(() => { if (active) setLoadedIssuesOrgId(orgId); });
     return () => { active = false; };
   }, [orgId, token, reads, revision]);
 
-  const filteredRows = useMemo(() => rows.filter((row) => status === "all" ||
-    (status === "open" ? row.status !== "resolved" : row.status === status)), [rows, status]);
   const issuesByProperty = useMemo(() => {
     const grouped = new Map();
-    for (const row of filteredRows) {
-      const id = row.property?.id;
+    for (const row of rows) {
+      const id = row.propertyId;
       if (!id) continue;
       const list = grouped.get(id) || [];
       list.push(row); grouped.set(id, list);
     }
     return grouped;
-  }, [filteredRows]);
+  }, [rows]);
   const cities = useMemo(() => {
     const grouped = new Map();
     for (const property of properties) {
@@ -213,19 +214,16 @@ export default function MapPreviewPage() {
     <div className="map-toolbar">
       <label>Organization<select value={orgId} onChange={(event) => { setOrgId(event.target.value); setSelectedId(""); setCity(""); }}>
         {orgs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>Issues<select value={status} onChange={(event) => setStatus(event.target.value)}>
-        <option value="open">Open + pending review</option><option value="active">Active only</option>
-        <option value="pending_review">Pending review</option><option value="resolved">Resolved</option><option value="all">All statuses</option>
-      </select></label>
       <label>City<select value={city} onChange={(event) => { setCity(event.target.value); setSelectedId(""); }}>
         <option value="">All cities</option>{cities.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
       </select></label>
     </div>
     {error && <p className="map-error" role="alert">{error}</p>}
     <div className="map-stats"><div><strong>{activeCity ? activeCity.properties.length : properties.length}</strong><span>Properties</span></div>
-      <div><strong>{activeCity ? 1 : cities.length}</strong><span>Cities</span></div><div><strong>{activeCity ? activeCity.issues.length : filteredRows.length}</strong><span>Matching issues</span></div>
+      <div><strong>{activeCity ? 1 : cities.length}</strong><span>Cities</span></div><div><strong>{activeCity ? activeCity.issues.length : rows.length}</strong><span>Flagged issues</span></div>
       <div><strong>{activeCity ? activeCity.properties.filter((property) => property.point).length : properties.filter((property) => property.point).length}</strong><span>Mapped properties</span></div></div>
-    {loading ? <p className="map-loading">Loading preview…</p> : <div className="map-layout">
+    {loading || (orgId && loadedIssuesOrgId !== orgId)
+      ? <p className="map-loading">Loading property and issue history…</p> : <div className="map-layout">
       <div className="map-main">
         <MapCanvas markers={markers} selectedId={city ? selectedId : ""} onSelect={(id) => {
           if (city) setSelectedId(id);
@@ -235,15 +233,15 @@ export default function MapPreviewPage() {
           ? `Showing approximate ZIP-area locations for properties in ${city}. Select a marker for property details.`
           : "Map numbers show properties by city. Select a city marker to see issue counts for each property."}
           {city && <button type="button" onClick={() => { setCity(""); setSelectedId(""); }}> Show all cities</button>}
-          <span> Locations from <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> postal data; markers are approximate. Issue totals use the current Punch List response.</span></p>
+          <span> Locations from <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> postal data; markers are approximate. Issue counts include recorded flagged issues at every resolution status.</span></p>
       </div>
       <aside className="map-sidebar"><div className="map-section-title"><h2>{selected ? "Property details" : "Properties"}</h2><span>{shownProperties.length} shown</span></div>
-        {activeCity && !selected && <div className="map-city-summary"><strong>Common issues in {activeCity.name}</strong>
-          <IssueTags rows={activeCity.issues} /></div>}
+        {activeCity && !selected && <div className="map-city-summary"><strong>Flagged issues by detail in {activeCity.name}</strong>
+          <IssueBreakdownChart rows={activeCity.issues} /></div>}
         {selected ? <div className="map-selected"><button type="button" className="map-back" onClick={() => setSelectedId("")}>← All properties</button>
           <h3>{selected.name || "Unnamed property"}</h3><p>{[selected.addressLine1, selected.city, selected.state, selected.postalCode].filter(Boolean).join(", ")}</p>
-          <div className="map-selected-count"><strong>{selectedIssues.length}</strong><span>matching issues</span></div>
-          <IssueTags rows={selectedIssues} />
+          <div className="map-selected-count"><strong>{selectedIssues.length}</strong><span>flagged issues, any resolution</span></div>
+          <h4 className="map-chart-heading">Issues by detail</h4><IssueBreakdownChart rows={selectedIssues} />
           <a className="map-open-link" href="/punch-list" onClick={() => openPunchList(selected)}>Open Punch List ↗</a>
         </div> : <><label className="map-search"><Search size={16} /><input type="search" placeholder="Search properties" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
           <div className="map-property-list">{shownProperties.map((property) => <button key={property.id} type="button" onClick={() => {

@@ -38,6 +38,8 @@ import { TENANT_BUCKET, tenantPath } from "../api-lib/tenantComparison.js";
 import { loadReportLogo } from "../api-lib/reportBranding.js";
 import { selectCompleteReportSources, completeReportNoteRecords, wrapReportText, requiresCompletionApproval, isCompletionCapture, reportStatusColor } from "../api-lib/completePunchlistReport.js";
 import { compactCompleteReportPhoto, completeReportPhotoByteLimit } from "../api-lib/completeReportPhoto.js";
+import { canViewMapPreview } from "../api-lib/mapPreviewAccess.js";
+import { mapIssueSummaryRows } from "../api-lib/mapIssueSummary.js";
 import {
   PUNCH_LIST_WORK_ROLES,
   portalAccessCanReviewCompletion,
@@ -4818,6 +4820,23 @@ export default async function handler(req, res) {
   if (!methodAllowed(req, res, ["GET", "POST", "PATCH", "DELETE", "OPTIONS"])) return;
 
   if (["notes", "notes-report"].includes(getQueryValue(req, "mode"))) return handlePhotoNotes(req, res);
+  if (req.method === "GET" && getQueryValue(req, "mode") === "map-summary") {
+    res.setHeader("Cache-Control", "private, no-store");
+    const auth = await authenticateRequest(req);
+    if (auth.error) return sendJson(res, 401, { error: auth.error });
+    if (!canViewMapPreview(auth.user.email)) return sendJson(res, 403, { error: "Map preview access is restricted." });
+    const orgId = validateUuid(scopeId(req, "orgId"));
+    if (!orgId) return sendJson(res, 400, { error: "Valid organization ID is required." });
+    try {
+      const rows = await loadPunchListRows(auth, { orgId, propertyId: "" }, {
+        complete: true, maxPreviewUrls: 0, forNotes: true,
+      });
+      return sendJson(res, 200, { rows: mapIssueSummaryRows(rows) });
+    } catch (error) {
+      console.error("Map issue summary failed", error);
+      return sendJson(res, 500, { error: "Unable to load map issue summary." });
+    }
+  }
   if (req.method === "POST") {
     if (getQueryValue(req, "mode") === "pdf") {
       return handleGeneratePdf(req, res);
