@@ -152,7 +152,7 @@ export default function ScoutMarketingSite() {
           <div className="sc-container sc-bridge-grid">
             <div>
               <p className="sc-eyebrow">Why the record matters</p>
-              <h2 id="sc-bridge-title">A reliable record of conditions and issues, visit after visit.</h2>
+              <h2 id="sc-bridge-title">A clear record of conditions and issues, visit after visit.</h2>
             </div>
             <div className="sc-bridge-content">
               <p>Each visit’s photos are organized by location, detail, and angle. Flagged issues keep their photos and notes together, giving your team a consistent record to review as conditions change.</p>
@@ -171,7 +171,7 @@ export default function ScoutMarketingSite() {
                   <span>SCOUT CAPTURE <small>THE FIELD APP</small></span>
                 </div>
                 <p className="sc-eyebrow sc-eyebrow-light">Property documentation software · U.S.</p>
-                <h2 id="sc-software-title">One walk-through.<br /><em>A record your team can use.</em></h2>
+                <h2 id="sc-software-title">One walk-through.<br /><em>A clearer way forward.</em></h2>
                 <p className="sc-software-lead">Choose a Full Documentation session, a focused Punchlist Visit, or both for the same property. Photos stay organized, and flagged issues keep their notes for the team that follows.</p>
                 <div className="sc-product-actions">
                   <div className="sc-store-badges">
@@ -245,7 +245,7 @@ export default function ScoutMarketingSite() {
           <div className="sc-container sc-contact-grid">
             <div className="sc-contact-intro">
               <p className="sc-eyebrow sc-eyebrow-light">Start a conversation</p>
-              <h2 id="sc-contact-title">Let’s talk about your next project.</h2>
+              <h2 id="sc-contact-title">Let’s make the next step clear.</h2>
               <p>Tell us how your team would use the app or request a demo. We’ll follow up to find the right next step.</p>
               <div className="sc-direct-contact"><a href={`mailto:${EMAIL}`}><Mail size={17} aria-hidden="true" />{EMAIL}</a><a href={`tel:${PHONE.replace(/[^0-9+]/g, "")}`}><Phone size={17} aria-hidden="true" />{PHONE}</a></div>
             </div>
