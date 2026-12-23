@@ -211,7 +211,7 @@ test("existing-user access email points to reports without password setup copy",
   assert.match(payload.text, /You've been given Viewer access to Client Org\./);
   assert.match(payload.text, /Open Reports Portal: https:\/\/www\.scoutclear\.com\/reports/);
   assert.match(payload.html, new RegExp(`src="${PORTAL_EMAIL_LOGO_URL}"`));
-  assert.match(payload.html, /alt="ScoutClear"/);
+  assert.match(payload.html, /alt="Scout Capture"/);
   assert.match(payload.html, /Open Reports Portal<\/a>/);
   assert.match(payload.html, /href="https:\/\/www\.scoutclear\.com\/reports"/);
   assert.doesNotMatch(payload.html, />SCOUT<\/div>/);
@@ -235,7 +235,7 @@ test("new-user invite email uses logo branding and preserves invite CTA", () => 
   assert.match(payload.text, /Open your invite: https:\/\/www\.scoutclear\.com\/accept-invite\?token=test-token/);
   assert.match(payload.text, /This invite expires in 7 days\./);
   assert.match(payload.html, new RegExp(`src="${PORTAL_EMAIL_LOGO_URL}"`));
-  assert.match(payload.html, /alt="ScoutClear"/);
+  assert.match(payload.html, /alt="Scout Capture"/);
   assert.match(payload.html, /Open SCOUT invite<\/a>/);
   assert.match(payload.html, /href="https:\/\/www\.scoutclear\.com\/accept-invite\?token=test-token"/);
   assert.doesNotMatch(payload.html, />SCOUT<\/div>/);

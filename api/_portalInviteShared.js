@@ -31,7 +31,7 @@ import {
   normalizePropertyIds,
 } from "../api-lib/portalPropertyAccess.js";
 
-export const PORTAL_EMAIL_LOGO_URL = "https://scoutclear.com/scout-logo-email.png";
+export const PORTAL_EMAIL_LOGO_URL = "https://scoutcapture.com/scout-logo-email.png";
 
 export {
   INVITE_EXPIRES_DAYS,
@@ -64,14 +64,14 @@ function siteBaseUrl(req) {
   }
 
   if (process.env.VERCEL_ENV === "production") {
-    return "https://www.scoutclear.com";
+    return "https://scoutcapture.com";
   }
 
   const proto = req.headers["x-forwarded-proto"] || "https";
   const host = req.headers["x-forwarded-host"] || req.headers.host || process.env.VERCEL_URL;
   const origin = host
     ? `${proto}://${String(host).replace(/^https?:\/\//, "")}`
-    : "https://www.scoutclear.com";
+    : "https://scoutcapture.com";
   return origin.replace(/\/$/, "");
 }
 
@@ -109,7 +109,7 @@ export function assertInviteEmailConfigured() {
 }
 
 function portalEmailLogoHtml() {
-  return `<img src="${escapeHtml(PORTAL_EMAIL_LOGO_URL)}" alt="ScoutClear" width="150" style="display:block;width:150px;max-width:100%;height:auto;margin:0" />`;
+  return `<img src="${escapeHtml(PORTAL_EMAIL_LOGO_URL)}" alt="Scout Capture" width="150" style="display:block;width:150px;max-width:100%;height:auto;margin:0" />`;
 }
 
 export function portalInviteEmailPayload({ email, org, role, setupUrl, from, replyTo }) {
