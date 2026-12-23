@@ -29,7 +29,7 @@ export function propertyMarkers(properties, issuesByProperty) {
     positions.set(key, index + 1);
     const ring = Math.floor(index / 8);
     const angle = (index % 8) * Math.PI / 4;
-    const distance = index === 0 ? 0 : 0.004 * (ring + 1);
+    const distance = index === 0 ? 0 : 0.006 * (ring + 1);
     const longitudeScale = Math.max(0.3, Math.cos(property.point.latitude * Math.PI / 180));
     return {
       id: property.id,

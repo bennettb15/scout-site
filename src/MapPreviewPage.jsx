@@ -3,6 +3,7 @@ import { MapPin, RefreshCw, Search } from "lucide-react";
 import { usePortalTab } from "./lib/usePortalTab";
 import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import { cityMarkers, propertyMarkers, toggleCity } from "./lib/mapPreviewModel";
+import { createMapGesture } from "./lib/mapGesture";
 import "./MapPreviewPage.css";
 
 const TILE = 256;
@@ -71,7 +72,9 @@ function IssueTags({ rows }) {
 
 function MapCanvas({ markers, selectedId, onSelect }) {
   const ref = useRef(null);
-  const drag = useRef(null);
+  const gesture = useMemo(() => createMapGesture(), []);
+  const frame = useRef(0);
+  const pendingPan = useRef(null);
   const [size, setSize] = useState({ width: 720, height: 490 });
   const [view, setView] = useState(initialView);
   useEffect(() => {
@@ -83,24 +86,33 @@ function MapCanvas({ markers, selectedId, onSelect }) {
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
   const visiblePoints = markers.map((marker) => marker.point);
   const pointKey = markers.map((marker) => `${marker.id}:${marker.point.latitude}:${marker.point.longitude}`).join("|");
   useEffect(() => { setView(fitView(visiblePoints, size)); }, [pointKey, size.width, size.height]);
   const { tiles, left, top } = mapTiles(view, size);
   function changeZoom(delta) { setView((current) => ({ ...current, zoom: Math.max(3, Math.min(17, current.zoom + delta)) })); }
   function pointerDown(event) {
-    if (event.target.closest("button")) return;
-    drag.current = { x: event.clientX, y: event.clientY, view };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    const captureIds = gesture.down(event, view, Boolean(event.target.closest("button")));
+    for (const id of captureIds) {
+      try { event.currentTarget.setPointerCapture(id); } catch { /* Pointer may have ended. */ }
+    }
   }
   function pointerMove(event) {
-    if (!drag.current) return;
-    const { x, y, view: start } = drag.current;
-    const center = worldPoint(start.latitude, start.longitude, start.zoom);
-    setView({ ...pointWorld(center.x - (event.clientX - x), center.y - (event.clientY - y), start.zoom), zoom: start.zoom });
+    const pan = gesture.move(event);
+    if (!pan) return;
+    pendingPan.current = pan;
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      const { view: start, dx, dy } = pendingPan.current;
+      const center = worldPoint(start.latitude, start.longitude, start.zoom);
+      setView({ ...pointWorld(center.x - dx, center.y - dy, start.zoom), zoom: start.zoom });
+      frame.current = 0;
+    });
   }
+  function pointerUp(event) { gesture.up(event); }
   return <div className="map-canvas" ref={ref} onPointerDown={pointerDown} onPointerMove={pointerMove}
-    onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+    onPointerUp={pointerUp} onPointerCancel={pointerUp}>
     {tiles.map((tile) => <img key={`${view.zoom}-${tile.x}-${tile.y}`} src={tile.url} alt="" draggable="false"
       style={{ left: tile.left, top: tile.top }} />)}
     {markers.map((marker) => {
@@ -117,6 +129,7 @@ function MapCanvas({ markers, selectedId, onSelect }) {
     })}
     <div className="map-controls"><button type="button" aria-label="Zoom in" onClick={() => changeZoom(1)}>+</button>
       <button type="button" aria-label="Zoom out" onClick={() => changeZoom(-1)}>−</button></div>
+    <div className="map-touch-hint">Use two fingers to move · Tap a marker with one finger</div>
     <div className="map-attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors</div>
   </div>;
 }
