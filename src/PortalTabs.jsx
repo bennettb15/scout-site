@@ -14,6 +14,7 @@ const pages = {
   "/gallery": lazy(() => import("./GalleryPage")),
   "/clients": lazy(() => import("./ClientDetailsPage")),
   "/map-preview": lazy(() => import("./MapPreviewPage")),
+  "/insights-preview": lazy(() => import("./InsightsPreviewPage")),
 };
 
 export default function PortalTabs() {

@@ -3,5 +3,6 @@ export function mapIssueSummaryRows(rows) {
     id: row.id,
     propertyId: row.property.id,
     detailType: row.detailType || "",
+    issueId: row.issueId || null,
   }));
 }

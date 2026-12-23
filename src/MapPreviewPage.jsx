@@ -210,7 +210,7 @@ export default function MapPreviewPage() {
   return <main className="map-page"><div className="map-shell">
     <div className="map-heading"><div><span className="map-eyebrow">PRIVATE PREVIEW</span><h1>Property map</h1>
       <p>See where your properties are and which issues appear most often.</p></div>
-      <button type="button" className="map-refresh" onClick={() => location.reload()}><RefreshCw size={15} /> Refresh</button></div>
+      <div className="map-heading-actions"><a href="/insights-preview">View portfolio insights ↗</a><button type="button" className="map-refresh" onClick={() => location.reload()}><RefreshCw size={15} /> Refresh</button></div></div>
     <div className="map-toolbar">
       <label>Organization<select value={orgId} onChange={(event) => { setOrgId(event.target.value); setSelectedId(""); setCity(""); }}>
         {orgs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>

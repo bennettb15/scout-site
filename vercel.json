@@ -75,6 +75,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/insights-preview",
+      "destination": "/index.html"
+    },
+    {
       "source": "/help/scout-capture-tutorials",
       "destination": "/index.html"
     },
