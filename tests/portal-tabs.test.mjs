@@ -18,6 +18,8 @@ test("normal tab links stay in the portal, while browser and deep-link behavior 
     assert.equal(dest({}, path + "/"), path);
     assert.equal(portalPath(path), path);
   }
+  assert.equal(portalPath("/map-preview"), null);
+  assert.equal(portalPath("/insights-preview"), null);
   for (const key of ["metaKey", "ctrlKey", "altKey", "shiftKey", "defaultPrevented"]) {
     assert.equal(dest({ [key]: true }), null);
   }
