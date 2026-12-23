@@ -2,6 +2,7 @@ import {
   authenticateRequest, createServiceClient, methodAllowed, sendJson,
 } from "./_reportPortalShared.js";
 import { canViewMapPreview } from "../api-lib/mapPreviewAccess.js";
+import { approximatePropertyPoint } from "../api-lib/mapPostalPoints.js";
 
 export default async function handler(req, res) {
   if (req.method === "OPTIONS") return methodAllowed(req, res, ["GET", "OPTIONS"]);
@@ -26,6 +27,7 @@ export default async function handler(req, res) {
       list.push({
         id: property.id, name: property.name, addressLine1: property.address_line1,
         city: property.city, state: property.state, postalCode: property.postal_code,
+        point: approximatePropertyPoint(property),
       });
       byOrg.set(property.org_id, list);
     }
