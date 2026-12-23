@@ -1,4 +1,4 @@
-import { ClipboardList, FileText, Images, MapPin, Menu, Pencil, UsersRound } from "lucide-react";
+import { ClipboardList, FileText, Images, Menu, Pencil, UsersRound } from "lucide-react";
 
 const BASE_LINK = "inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium shadow-sm transition-colors";
 const INACTIVE_LINK = "border-border bg-background text-foreground/75 hover:bg-slate-50 hover:text-foreground";
@@ -12,18 +12,17 @@ const LINKS = [
   { id: "clients", href: "/clients", label: "Clients", Icon: UsersRound },
 ];
 
-export default function PortalNavigation({ active, className = "", mapPreview = false }) {
-  const links = mapPreview ? [...LINKS, { id: "map-preview", href: "/map-preview", label: "Property Overview", Icon: MapPin }] : LINKS;
-  const activeLink = active === "insights-preview" ? "map-preview" : active;
-  const currentLabel = links.find((link) => link.id === activeLink)?.label ||
-    (active === "account" ? "Account" : active === "admin" ? "Admin" : active === "tutorials" ? "Tutorials" : "Menu");
+export default function PortalNavigation({ active, className = "" }) {
+  const currentLabel = LINKS.find((link) => link.id === active)?.label ||
+    (active === "map-preview" || active === "insights-preview" ? "Property Overview"
+      : active === "account" ? "Account" : active === "admin" ? "Admin" : active === "tutorials" ? "Tutorials" : "Menu");
 
   return (
     <nav aria-label="Portal navigation" className={`relative flex items-center ${className}`}>
       <div className="hidden flex-wrap items-center gap-2 sm:flex">
-        {links.map(({ id, href, label, Icon }) => (
-          <a key={id} href={href} aria-current={activeLink === id ? "page" : undefined}
-            className={`${BASE_LINK} ${activeLink === id ? ACTIVE_LINK : INACTIVE_LINK}`}>
+        {LINKS.map(({ id, href, label, Icon }) => (
+          <a key={id} href={href} aria-current={active === id ? "page" : undefined}
+            className={`${BASE_LINK} ${active === id ? ACTIVE_LINK : INACTIVE_LINK}`}>
             <Icon className="h-4 w-4" />
             {label}
           </a>
@@ -36,9 +35,9 @@ export default function PortalNavigation({ active, className = "", mapPreview = 
             <Menu className="h-5 w-5" aria-hidden="true" />
           </summary>
           <div className="absolute right-0 z-50 mt-2 w-48 rounded-xl border border-border bg-background p-1 shadow-lg">
-            {links.map(({ id, href, label, Icon }) => (
-              <a key={id} href={href} aria-current={activeLink === id ? "page" : undefined}
-                className={`flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium ${activeLink === id ? "bg-[#1c2742] text-white" : "text-foreground hover:bg-muted"}`}>
+            {LINKS.map(({ id, href, label, Icon }) => (
+              <a key={id} href={href} aria-current={active === id ? "page" : undefined}
+                className={`flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium ${active === id ? "bg-[#1c2742] text-white" : "text-foreground hover:bg-muted"}`}>
                 <Icon className="h-4 w-4" aria-hidden="true" />
                 {label}
               </a>
