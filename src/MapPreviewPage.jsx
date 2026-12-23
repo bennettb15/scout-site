@@ -6,6 +6,8 @@ import { cityMarkers, propertyMarkers } from "./lib/mapPreviewModel";
 import { createMapGesture } from "./lib/mapGesture";
 import { pointWorld, viewForGesture, worldPoint } from "./lib/mapProjection";
 import { issueBreakdown } from "./lib/mapIssueBreakdown";
+import { buildInsights, cityName } from "./lib/insightsModel";
+import InsightsSections from "./InsightsPreviewPage";
 import "./MapPreviewPage.css";
 
 const TILE = 256;
@@ -125,7 +127,8 @@ export default function MapPreviewPage() {
   const [orgs, setOrgs] = useState([]);
   const [orgId, setOrgId] = useState("");
   const [rows, setRows] = useState([]);
-  const [loadedIssuesOrgId, setLoadedIssuesOrgId] = useState("");
+  const [inspections, setInspections] = useState({ inspectedPropertyIds: [], completedVisits: 0 });
+  const [loadedDataOrgId, setLoadedDataOrgId] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [city, setCity] = useState("");
   const [query, setQuery] = useState("");
@@ -157,32 +160,42 @@ export default function MapPreviewPage() {
     if (!orgId || !token) return;
     let active = true;
     setRows([]);
-    setLoadedIssuesOrgId("");
+    setInspections({ inspectedPropertyIds: [], completedVisits: 0 });
+    setLoadedDataOrgId("");
     setError("");
-    reads.read(`/api/punch-list?mode=map-summary&orgId=${encodeURIComponent(orgId)}`).then(async (response) => {
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || "Unable to load issues.");
-      return body.rows || [];
-    }).then((items) => { if (active) setRows(items); })
+    Promise.all([
+      reads.read(`/api/punch-list?mode=map-summary&orgId=${encodeURIComponent(orgId)}`),
+      reads.read(`/api/map-preview?mode=inspections&orgId=${encodeURIComponent(orgId)}`),
+    ]).then(async (responses) => {
+      const bodies = await Promise.all(responses.map((response) => response.json().catch(() => ({}))));
+      const failed = responses.findIndex((response) => !response.ok);
+      if (failed >= 0) throw new Error(bodies[failed].error || "Unable to load portfolio data.");
+      return bodies;
+    }).then(([issues, inspectionData]) => {
+      if (active) { setRows(issues.rows || []); setInspections(inspectionData); }
+    })
       .catch((cause) => { if (active) setError(cause.message); })
-      .finally(() => { if (active) setLoadedIssuesOrgId(orgId); });
+      .finally(() => { if (active) setLoadedDataOrgId(orgId); });
     return () => { active = false; };
   }, [orgId, token, reads, revision]);
 
+  const insights = useMemo(() => buildInsights(properties, rows, inspections.inspectedPropertyIds),
+    [properties, rows, inspections]);
+  const distinctRows = useMemo(() => insights.issues.map((issue) => ({ ...issue, detailType: issue.detail })), [insights]);
   const issuesByProperty = useMemo(() => {
     const grouped = new Map();
-    for (const row of rows) {
+    for (const row of distinctRows) {
       const id = row.propertyId;
       if (!id) continue;
       const list = grouped.get(id) || [];
       list.push(row); grouped.set(id, list);
     }
     return grouped;
-  }, [rows]);
+  }, [distinctRows]);
   const cities = useMemo(() => {
     const grouped = new Map();
     for (const property of properties) {
-      const name = [property.city, property.state].filter(Boolean).join(", ") || "City unavailable";
+      const name = cityName(property);
       const item = grouped.get(name) || { name, properties: [], issues: [] };
       item.properties.push(property);
       item.issues.push(...(issuesByProperty.get(property.id) || []));
@@ -195,9 +208,9 @@ export default function MapPreviewPage() {
     ? propertyMarkers(activeCity.properties, issuesByProperty)
     : cityMarkers(cities), [activeCity, issuesByProperty, cities]);
   const shownProperties = properties.filter((property) => {
-    const cityName = [property.city, property.state].filter(Boolean).join(", ") || "City unavailable";
-    const haystack = `${property.name || ""} ${property.addressLine1 || ""} ${cityName}`.toLowerCase();
-    return (!city || city === cityName) && haystack.includes(query.trim().toLowerCase());
+    const name = cityName(property);
+    const haystack = `${property.name || ""} ${property.addressLine1 || ""} ${name}`.toLowerCase();
+    return (!city || city === name) && haystack.includes(query.trim().toLowerCase());
   });
   const selected = properties.find((property) => property.id === selectedId);
   const selectedIssues = selected ? issuesByProperty.get(selected.id) || [] : [];
@@ -208,25 +221,20 @@ export default function MapPreviewPage() {
   if (!session) return <main className="map-page"><div className="map-shell"><h1>Map preview</h1><p>Sign in to view the map.</p><a href="/reports">Sign in</a></div></main>;
   if (error && !orgs.length) return <main className="map-page"><div className="map-shell"><h1>Map preview</h1><p role="alert">{error}</p><a href="/reports">Back to Reports</a></div></main>;
   return <main className="map-page"><div className="map-shell">
-    <div className="map-heading"><div><span className="map-eyebrow">PRIVATE PREVIEW</span><h1>Property map</h1>
-      <p>See where your properties are and which issues appear most often.</p></div>
-      <div className="map-heading-actions"><a href="/insights-preview">View portfolio insights ↗</a><button type="button" className="map-refresh" onClick={() => location.reload()}><RefreshCw size={15} /> Refresh</button></div></div>
+    <div className="map-heading"><div><span className="map-eyebrow">PRIVATE PREVIEW</span><h1>Portfolio map &amp; insights</h1>
+      <p>Explore property locations, flagged issues, and patterns across cities.</p></div>
+      <button type="button" className="map-refresh" onClick={() => location.reload()}><RefreshCw size={15} /> Refresh</button></div>
     <div className="map-toolbar">
       <label>Organization<select value={orgId} onChange={(event) => { setOrgId(event.target.value); setSelectedId(""); setCity(""); }}>
         {orgs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>City<select value={city} onChange={(event) => { setCity(event.target.value); setSelectedId(""); }}>
-        <option value="">All cities</option>{cities.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
-      </select></label>
     </div>
     {error && <p className="map-error" role="alert">{error}</p>}
-    <div className="map-stats"><div><strong>{activeCity ? activeCity.properties.length : properties.length}</strong><span>Properties</span></div>
-      <div><strong>{activeCity ? 1 : cities.length}</strong><span>Cities</span></div><div><strong>{activeCity ? activeCity.issues.length : rows.length}</strong><span>Flagged issues</span></div>
-      <div><strong>{activeCity ? activeCity.properties.filter((property) => property.point).length : properties.filter((property) => property.point).length}</strong><span>Mapped properties</span></div></div>
-    {loading || (orgId && loadedIssuesOrgId !== orgId)
-      ? <p className="map-loading">Loading property and issue history…</p> : <div className="map-layout">
+    {loading || (orgId && loadedDataOrgId !== orgId)
+      ? <p className="map-loading">Loading property and issue history…</p> : !error && <>
+    <div className="map-layout">
       <div className="map-main">
         <MapCanvas markers={markers} selectedId={city ? selectedId : ""} onSelect={(id) => {
-          if (city) setSelectedId(id);
+          if (city) setSelectedId(selectedId === id ? "" : id);
           else { setCity(id); setSelectedId(""); }
         }} />
         <p className="map-footnote">{city
@@ -236,8 +244,6 @@ export default function MapPreviewPage() {
           <span> Locations from <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> postal data; markers are approximate. Issue counts include recorded flagged issues at every resolution status.</span></p>
       </div>
       <aside className="map-sidebar"><div className="map-section-title"><h2>{selected ? "Property details" : "Properties"}</h2><span>{shownProperties.length} shown</span></div>
-        {activeCity && !selected && <div className="map-city-summary"><strong>Flagged issues by detail in {activeCity.name}</strong>
-          <IssueBreakdownChart rows={activeCity.issues} /></div>}
         {selected ? <div className="map-selected"><button type="button" className="map-back" onClick={() => setSelectedId("")}>← All properties</button>
           <h3>{selected.name || "Unnamed property"}</h3><p>{[selected.addressLine1, selected.city, selected.state, selected.postalCode].filter(Boolean).join(", ")}</p>
           <div className="map-selected-count"><strong>{selectedIssues.length}</strong><span>flagged issues, any resolution</span></div>
@@ -245,7 +251,7 @@ export default function MapPreviewPage() {
           <a className="map-open-link" href="/punch-list" onClick={() => openPunchList(selected)}>Open Punch List ↗</a>
         </div> : <><label className="map-search"><Search size={16} /><input type="search" placeholder="Search properties" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
           <div className="map-property-list">{shownProperties.map((property) => <button key={property.id} type="button" onClick={() => {
-            setCity([property.city, property.state].filter(Boolean).join(", ") || "City unavailable");
+            setCity(cityName(property));
             setSelectedId(property.id);
           }}>
             <span className="map-property-icon"><MapPin size={16} /></span><span><strong>{property.name || "Unnamed property"}</strong>
@@ -253,6 +259,9 @@ export default function MapPreviewPage() {
             <b>{(issuesByProperty.get(property.id) || []).length}</b></button>)}
             {!shownProperties.length && <p className="map-empty-list">No properties match these filters.</p>}</div></>}
       </aside>
-    </div>}
+    </div>
+    <InsightsSections properties={properties} rows={rows} inspections={inspections} city={city}
+      onCityChange={(name) => { setCity(name); setSelectedId(""); }} />
+    </>}
   </div></main>;
 }

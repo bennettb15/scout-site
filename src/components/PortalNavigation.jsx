@@ -13,17 +13,17 @@ const LINKS = [
 ];
 
 export default function PortalNavigation({ active, className = "", mapPreview = false }) {
-  const links = mapPreview ? [...LINKS, { id: "insights-preview", href: "/insights-preview", label: "Insights Preview", Icon: ClipboardList },
-    { id: "map-preview", href: "/map-preview", label: "Map Preview", Icon: MapPin }] : LINKS;
-  const currentLabel = links.find((link) => link.id === active)?.label ||
+  const links = mapPreview ? [...LINKS, { id: "map-preview", href: "/map-preview", label: "Map & Insights", Icon: MapPin }] : LINKS;
+  const activeLink = active === "insights-preview" ? "map-preview" : active;
+  const currentLabel = links.find((link) => link.id === activeLink)?.label ||
     (active === "account" ? "Account" : active === "admin" ? "Admin" : active === "tutorials" ? "Tutorials" : "Menu");
 
   return (
     <nav aria-label="Portal navigation" className={`relative flex items-center ${className}`}>
       <div className="hidden flex-wrap items-center gap-2 sm:flex">
         {links.map(({ id, href, label, Icon }) => (
-          <a key={id} href={href} aria-current={active === id ? "page" : undefined}
-            className={`${BASE_LINK} ${active === id ? ACTIVE_LINK : INACTIVE_LINK}`}>
+          <a key={id} href={href} aria-current={activeLink === id ? "page" : undefined}
+            className={`${BASE_LINK} ${activeLink === id ? ACTIVE_LINK : INACTIVE_LINK}`}>
             <Icon className="h-4 w-4" />
             {label}
           </a>
@@ -37,8 +37,8 @@ export default function PortalNavigation({ active, className = "", mapPreview = 
           </summary>
           <div className="absolute right-0 z-50 mt-2 w-48 rounded-xl border border-border bg-background p-1 shadow-lg">
             {links.map(({ id, href, label, Icon }) => (
-              <a key={id} href={href} aria-current={active === id ? "page" : undefined}
-                className={`flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium ${active === id ? "bg-[#1c2742] text-white" : "text-foreground hover:bg-muted"}`}>
+              <a key={id} href={href} aria-current={activeLink === id ? "page" : undefined}
+                className={`flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium ${activeLink === id ? "bg-[#1c2742] text-white" : "text-foreground hover:bg-muted"}`}>
                 <Icon className="h-4 w-4" aria-hidden="true" />
                 {label}
               </a>
