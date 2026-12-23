@@ -8,7 +8,7 @@ const SOFTWARE_INTEREST = "Scout Capture software";
 const ONSITE_DEMO_INTEREST = "Onsite demo (Central Ohio)";
 const ONLINE_DEMO_INTEREST = "Online demo";
 const PHONE = "(614) 321-9845";
-const EMAIL = "hello@scoutclear.com";
+const EMAIL = "hello@scoutcapture.com";
 
 const questions = [
   {

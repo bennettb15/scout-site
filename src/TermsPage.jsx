@@ -49,7 +49,7 @@ const terms = {
         id: "service-information",
         title: "Property information and contact",
         paragraphs: [
-          "Scout may collect and process property information, photographs, notes, and contact details to perform the service and deliver the record. The Privacy Policy explains how Scout handles personal information. Questions about a service order or delivered record can be sent to hello@scoutclear.com.",
+          "Scout may collect and process property information, photographs, notes, and contact details to perform the service and deliver the record. The Privacy Policy explains how Scout handles personal information. Questions about a service order or delivered record can be sent to hello@scoutcapture.com.",
         ],
       },
     ],
@@ -96,7 +96,7 @@ const terms = {
         title: "Platform and support",
         paragraphs: [
           "Scout retains the rights in its software, branding, report templates, and service design. The organization receives a limited right to use the software during its subscription. It must not attempt to interfere with the service, gain unauthorized access, or copy or reverse engineer the software except where law permits.",
-          "Scout may maintain and update the software. Any specific uptime, support-response, backup, or export commitments should be stated in the accepted order. Questions about access or the service can be sent to hello@scoutclear.com.",
+          "Scout may maintain and update the software. Any specific uptime, support-response, backup, or export commitments should be stated in the accepted order. Questions about access or the service can be sent to hello@scoutcapture.com.",
         ],
       },
     ],

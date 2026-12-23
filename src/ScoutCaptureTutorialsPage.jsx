@@ -261,7 +261,7 @@ export default function ScoutCaptureTutorialsPage() {
       <footer className="tutorials-footer">
         <div className="tutorials-container">
           <span>© {new Date().getFullYear()} Scout Systems LLC.</span>
-          <a href="mailto:hello@scoutclear.com">Need more help? Contact SCOUT</a>
+          <a href="mailto:hello@scoutcapture.com">Need more help? Contact SCOUT</a>
         </div>
       </footer>
     </div>
