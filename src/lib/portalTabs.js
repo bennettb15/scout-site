@@ -2,6 +2,7 @@ export const freshMs = 30_000;
 export const portalTitles = {
   "/reports": "Reports", "/punch-list": "Punch List", "/notes": "Notes",
   "/gallery": "Gallery", "/clients": "Client Details",
+  "/map-preview": "Property Map Preview",
 };
 
 export function portalPath(pathname) {

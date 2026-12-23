@@ -5,6 +5,7 @@ import { supabase } from "./lib/supabaseClient";
 import { clearPortalSelection, readPortalContext } from "./lib/portalContext";
 import { PortalContext } from "./lib/usePortalTab";
 import { createPortalReads, freshMs, initialTabs, invalidateTabs, portalDestination, portalPath, portalTitles, visitTab } from "./lib/portalTabs";
+import { canViewMapPreview } from "../api-lib/mapPreviewAccess";
 
 const pages = {
   "/reports": lazy(() => import("./ScoutReportsPortalPage")),
@@ -12,6 +13,7 @@ const pages = {
   "/notes": lazy(() => import("./NotesPage")),
   "/gallery": lazy(() => import("./GalleryPage")),
   "/clients": lazy(() => import("./ClientDetailsPage")),
+  "/map-preview": lazy(() => import("./MapPreviewPage")),
 };
 
 export default function PortalTabs() {
@@ -52,7 +54,7 @@ function PortalHeader({ path, session, admin }) {
             className="h-7 w-auto object-contain max-[350px]:h-6 sm:h-10 md:h-11" loading="eager" />
         </a>
         <div className="flex shrink-0 items-center gap-2">
-          <PortalNavigation active={path.slice(1)} />
+          <PortalNavigation active={path.slice(1)} mapPreview={canViewMapPreview(session?.user?.email)} />
           {session && <AccountMenu onSignOut={() => supabase.auth.signOut()} canOpenAdmin={admin} />}
         </div>
       </div>
