@@ -49,7 +49,7 @@ const sections = [
     id: "retention",
     title: "Retention and account deletion",
     paragraphs: [
-      <>You can request deletion of your shared Scout Capture and Reports Portal account on the <a className="text-blue-800 underline" href="https://www.scoutclear.com/account">account page</a>. Confirming a deletion request while signed in immediately ends your access to Scout Capture and the Reports Portal. Account cleanup starts on demand, removes the login and personal profile, and is completed within 30 days. We email you when it is complete. If you cannot sign in, email <a className="text-blue-800 underline" href="mailto:privacy@scoutclear.com">privacy@scoutclear.com</a>. We may verify your identity before processing the request.</>,
+      <>You can request deletion of your shared Scout Capture and Reports Portal account on the <a className="text-blue-800 underline" href="https://www.scoutclear.com/account">account page</a>. Confirming a deletion request while signed in immediately ends your access to Scout Capture and the Reports Portal. Account cleanup starts on demand, removes the login and personal profile, and is completed within 30 days. We email you when it is complete. If you cannot sign in, email <a className="text-blue-800 underline" href="mailto:privacy@scoutcapture.com">privacy@scoutcapture.com</a>. We may verify your identity before processing the request.</>,
       "Captures, reports, and activity already shared with an active organization remain available to its authorized users as organization records. These records have no fixed deletion date while the organization remains active. We remove the departing account's identifiers from supported attribution and metadata during cleanup. Contributed photographs, notes, and other content may still remain in those shared records and may contain details you supplied. If an organization has no active customer users, its data is scheduled for deletion after 90 days. A verified organization contact can ask us to remove that organization's records sooner.",
       "Your login may stay active even if an administrator revokes your access to every organization.",
       "We keep website inquiry emails for responses and follow-up. We do not currently have a fixed deletion schedule for these emails. You can contact us to ask about or request removal of an inquiry.",
@@ -59,7 +59,7 @@ const sections = [
     id: "choices",
     title: "Your choices and requests",
     paragraphs: [
-      "You can ask an organization administrator to correct your access or shared records. For questions about your personal information, an account deletion request, an inquiry, or earlier organization-record removal, email privacy@scoutclear.com. We may need to verify your identity or your authority to act for an organization before changing shared records.",
+      "You can ask an organization administrator to correct your access or shared records. For questions about your personal information, an account deletion request, an inquiry, or earlier organization-record removal, email privacy@scoutcapture.com. We may need to verify your identity or your authority to act for an organization before changing shared records.",
       "You can change Scout Capture’s camera and location permissions in your iOS or Android settings. Changing permissions does not remove information already saved in photos or reports.",
     ],
   },
@@ -116,7 +116,7 @@ export default function PrivacyPage() {
         </div>
         <section className="mt-12 rounded-2xl border border-blue-100 bg-blue-50 p-5">
           <h2 className="text-lg font-semibold">Contact us about privacy</h2>
-          <p className="mt-2 text-slate-700">Email <a className="font-semibold text-blue-800 underline" href="mailto:privacy@scoutclear.com">privacy@scoutclear.com</a> with your question or request.</p>
+          <p className="mt-2 text-slate-700">Email <a className="font-semibold text-blue-800 underline" href="mailto:privacy@scoutcapture.com">privacy@scoutcapture.com</a> with your question or request.</p>
         </section>
       </main>
       <footer className="border-t border-slate-200 bg-white px-5 py-6 text-center text-sm text-slate-600">

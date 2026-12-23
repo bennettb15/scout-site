@@ -239,8 +239,8 @@ export default function AccountPage() {
           <h2 className="text-lg font-semibold">Need help with your account?</h2>
           <p className="mt-2 text-sm leading-6 text-slate-700">
             If you cannot sign in or use the deletion button, email{" "}
-            <a className="font-semibold text-blue-800 underline" href="mailto:privacy@scoutclear.com?subject=Scout%20account%20deletion%20request">
-              privacy@scoutclear.com
+            <a className="font-semibold text-blue-800 underline" href="mailto:privacy@scoutcapture.com?subject=Scout%20account%20deletion%20request">
+              privacy@scoutcapture.com
             </a>{" "}
             from your account email address to request deletion. We may ask you to verify your identity before processing the request.
           </p>
