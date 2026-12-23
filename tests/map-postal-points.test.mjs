@@ -22,7 +22,9 @@ test("city cards toggle off and city markers drill into distinct property marker
     { id: "b", name: "Second", point },
   ];
   const issuesByProperty = new Map([["a", [{ trade: "Roofing" }]], ["b", []]]);
-  assert.equal(cityMarkers([{ name: "Marengo, IL", properties, issues: [{ trade: "Roofing" }] }])[0].count, 1);
+  const cityMarker = cityMarkers([{ name: "Marengo, IL", properties, issues: [{ trade: "Roofing" }] }])[0];
+  assert.equal(cityMarker.count, 2);
+  assert.equal(cityMarker.issueCount, 1);
   const markers = propertyMarkers(properties, issuesByProperty);
   assert.deepEqual(markers.map((marker) => marker.count), [1, 0]);
   assert.notDeepEqual(markers[0].point, markers[1].point);

@@ -9,8 +9,8 @@ export function cityMarkers(cities) {
     return {
       id: city.name,
       label: city.name,
-      count: city.issues.length,
-      propertyCount: city.properties.length,
+      count: city.properties.length,
+      issueCount: city.issues.length,
       kind: "city",
       point: {
         latitude: points.reduce((sum, point) => sum + point.latitude, 0) / points.length,

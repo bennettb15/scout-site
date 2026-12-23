@@ -109,7 +109,7 @@ function MapCanvas({ markers, selectedId, onSelect }) {
       const x = projected.x - left; const y = projected.y - top;
       if (x < -40 || y < -40 || x > size.width + 40 || y > size.height + 40) return null;
       const description = marker.kind === "city"
-        ? `${marker.label}: ${marker.count} matching issues across ${marker.propertyCount} properties`
+        ? `${marker.label}: ${marker.count} properties, ${marker.issueCount} matching issues`
         : `${marker.label}: ${marker.count} matching issues`;
       return <button key={marker.id} type="button" className={`map-pin ${marker.kind} ${selectedId === marker.id ? "selected" : ""}`}
         style={{ left: x, top: y }} title={description} aria-label={description}
@@ -234,7 +234,7 @@ export default function MapPreviewPage() {
         }} />
         <p className="map-footnote">{city
           ? `Showing approximate ZIP-area locations for properties in ${city}. Select a marker for property details.`
-          : "Numbers show matching issues by city. Select a city marker to see its properties."}
+          : "Map numbers show properties by city. Select a city marker to see issue counts for each property."}
           {city && <button type="button" onClick={() => { setCity(""); setSelectedId(""); }}> Show all cities</button>}
           <span> Locations from <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> postal data; markers are approximate. Issue totals use the current Punch List response.</span></p>
         <section className="map-cities"><div className="map-section-title"><h2>Issues by city</h2><span>{status === "open" ? "Open + pending review" : status.replaceAll("_", " ")}</span></div>
