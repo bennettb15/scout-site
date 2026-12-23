@@ -2,44 +2,30 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, RefreshCw, Search } from "lucide-react";
 import { usePortalTab } from "./lib/usePortalTab";
 import { readPortalContext, writePortalContext } from "./lib/portalContext";
-import { cityMarkers, propertyMarkers, toggleCity } from "./lib/mapPreviewModel";
+import { cityMarkers, propertyMarkers } from "./lib/mapPreviewModel";
 import { createMapGesture } from "./lib/mapGesture";
+import { pointWorld, viewForGesture, worldPoint } from "./lib/mapProjection";
 import "./MapPreviewPage.css";
 
 const TILE = 256;
 const initialView = { latitude: 39.5, longitude: -98.35, zoom: 4 };
 
-function worldPoint(latitude, longitude, zoom) {
-  const scale = TILE * 2 ** zoom;
-  const lat = Math.max(-85.0511, Math.min(85.0511, latitude)) * Math.PI / 180;
-  return {
-    x: (longitude + 180) / 360 * scale,
-    y: (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * scale,
-  };
-}
-
-function pointWorld(x, y, zoom) {
-  const scale = TILE * 2 ** zoom;
-  return {
-    longitude: x / scale * 360 - 180,
-    latitude: Math.atan(Math.sinh(Math.PI * (1 - 2 * y / scale))) * 180 / Math.PI,
-  };
-}
-
 function mapTiles(view, size) {
   const center = worldPoint(view.latitude, view.longitude, view.zoom);
   const left = center.x - size.width / 2;
   const top = center.y - size.height / 2;
-  const limit = 2 ** view.zoom;
+  const tileZoom = Math.round(view.zoom);
+  const tileSize = TILE * 2 ** (view.zoom - tileZoom);
+  const limit = 2 ** tileZoom;
   const tiles = [];
-  for (let y = Math.floor(top / TILE); y <= Math.floor((top + size.height) / TILE); y++) {
+  for (let y = Math.floor(top / tileSize); y <= Math.floor((top + size.height) / tileSize); y++) {
     if (y < 0 || y >= limit) continue;
-    for (let x = Math.floor(left / TILE); x <= Math.floor((left + size.width) / TILE); x++) {
-      tiles.push({ x, y, left: x * TILE - left, top: y * TILE - top,
-        url: `https://tile.openstreetmap.org/${view.zoom}/${((x % limit) + limit) % limit}/${y}.png` });
+    for (let x = Math.floor(left / tileSize); x <= Math.floor((left + size.width) / tileSize); x++) {
+      tiles.push({ x, y, left: x * tileSize - left, top: y * tileSize - top,
+        url: `https://tile.openstreetmap.org/${tileZoom}/${((x % limit) + limit) % limit}/${y}.png` });
     }
   }
-  return { tiles, left, top };
+  return { tiles, left, top, tileSize, tileZoom };
 }
 
 function fitView(points, size) {
@@ -90,7 +76,7 @@ function MapCanvas({ markers, selectedId, onSelect }) {
   const visiblePoints = markers.map((marker) => marker.point);
   const pointKey = markers.map((marker) => `${marker.id}:${marker.point.latitude}:${marker.point.longitude}`).join("|");
   useEffect(() => { setView(fitView(visiblePoints, size)); }, [pointKey, size.width, size.height]);
-  const { tiles, left, top } = mapTiles(view, size);
+  const { tiles, left, top, tileSize, tileZoom } = mapTiles(view, size);
   function changeZoom(delta) { setView((current) => ({ ...current, zoom: Math.max(3, Math.min(17, current.zoom + delta)) })); }
   function pointerDown(event) {
     const captureIds = gesture.down(event, view, Boolean(event.target.closest("button")));
@@ -99,22 +85,22 @@ function MapCanvas({ markers, selectedId, onSelect }) {
     }
   }
   function pointerMove(event) {
-    const pan = gesture.move(event);
-    if (!pan) return;
-    pendingPan.current = pan;
+    const movement = gesture.move(event);
+    if (!movement) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    pendingPan.current = { movement, bounds: { left: rect.left, top: rect.top, width: rect.width, height: rect.height } };
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
-      const { view: start, dx, dy } = pendingPan.current;
-      const center = worldPoint(start.latitude, start.longitude, start.zoom);
-      setView({ ...pointWorld(center.x - dx, center.y - dy, start.zoom), zoom: start.zoom });
+      const { movement: next, bounds } = pendingPan.current;
+      setView(viewForGesture(next, bounds));
       frame.current = 0;
     });
   }
   function pointerUp(event) { gesture.up(event); }
   return <div className="map-canvas" ref={ref} onPointerDown={pointerDown} onPointerMove={pointerMove}
     onPointerUp={pointerUp} onPointerCancel={pointerUp}>
-    {tiles.map((tile) => <img key={`${view.zoom}-${tile.x}-${tile.y}`} src={tile.url} alt="" draggable="false"
-      style={{ left: tile.left, top: tile.top }} />)}
+    {tiles.map((tile) => <img key={`${tileZoom}-${tile.x}-${tile.y}`} src={tile.url} alt="" draggable="false"
+      style={{ left: tile.left, top: tile.top, width: tileSize, height: tileSize }} />)}
     {markers.map((marker) => {
       const point = marker.point;
       const projected = worldPoint(point.latitude, point.longitude, view.zoom);
@@ -129,7 +115,7 @@ function MapCanvas({ markers, selectedId, onSelect }) {
     })}
     <div className="map-controls"><button type="button" aria-label="Zoom in" onClick={() => changeZoom(1)}>+</button>
       <button type="button" aria-label="Zoom out" onClick={() => changeZoom(-1)}>−</button></div>
-    <div className="map-touch-hint">Use two fingers to move · Tap a marker with one finger</div>
+    <div className="map-touch-hint">Use two fingers to move or pinch · Tap a marker with one finger</div>
     <div className="map-attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors</div>
   </div>;
 }
@@ -250,16 +236,10 @@ export default function MapPreviewPage() {
           : "Map numbers show properties by city. Select a city marker to see issue counts for each property."}
           {city && <button type="button" onClick={() => { setCity(""); setSelectedId(""); }}> Show all cities</button>}
           <span> Locations from <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> postal data; markers are approximate. Issue totals use the current Punch List response.</span></p>
-        <section className="map-cities"><div className="map-section-title"><h2>Issues by city</h2><span>{status === "open" ? "Open + pending review" : status.replaceAll("_", " ")}</span></div>
-          <div className="map-city-grid">{cities.filter((item) => !city || item.name === city).map((item) =>
-            <button key={item.name} type="button" onClick={() => { setCity((current) => toggleCity(current, item.name)); setSelectedId(""); }} className={`map-city-card ${city === item.name ? "selected" : ""}`} aria-pressed={city === item.name}>
-              <span className="map-city-top"><strong>{item.name}</strong><b>{item.issues.length}</b></span>
-              <small>{item.properties.length} {item.properties.length === 1 ? "property" : "properties"}</small>
-              <IssueTags rows={item.issues} />
-            </button>)}</div>
-        </section>
       </div>
       <aside className="map-sidebar"><div className="map-section-title"><h2>{selected ? "Property details" : "Properties"}</h2><span>{shownProperties.length} shown</span></div>
+        {activeCity && !selected && <div className="map-city-summary"><strong>Common issues in {activeCity.name}</strong>
+          <IssueTags rows={activeCity.issues} /></div>}
         {selected ? <div className="map-selected"><button type="button" className="map-back" onClick={() => setSelectedId("")}>← All properties</button>
           <h3>{selected.name || "Unnamed property"}</h3><p>{[selected.addressLine1, selected.city, selected.state, selected.postalCode].filter(Boolean).join(", ")}</p>
           <div className="map-selected-count"><strong>{selectedIssues.length}</strong><span>matching issues</span></div>

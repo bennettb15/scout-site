@@ -1,7 +1,3 @@
-export function toggleCity(currentCity, clickedCity) {
-  return currentCity === clickedCity ? "" : clickedCity;
-}
-
 export function cityMarkers(cities) {
   return cities.map((city) => {
     const points = city.properties.map((property) => property.point).filter(Boolean);

@@ -3,6 +3,11 @@ function midpoint(points) {
   return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
 }
 
+function distance(points) {
+  const [first, second] = [...points.values()];
+  return Math.hypot(first.x - second.x, first.y - second.y);
+}
+
 export function createMapGesture() {
   const touches = new Map();
   let touchOrigin = null;
@@ -12,7 +17,9 @@ export function createMapGesture() {
     down(pointer, view, onButton = false) {
       if (pointer.pointerType === "touch") {
         touches.set(pointer.pointerId, { x: pointer.clientX, y: pointer.clientY });
-        touchOrigin = touches.size === 2 ? { ...midpoint(touches), view } : null;
+        touchOrigin = touches.size === 2
+          ? { midpoint: midpoint(touches), distance: Math.max(12, distance(touches)), view }
+          : null;
         return touches.size === 2 ? [...touches.keys()] : [];
       }
       if (onButton) return [];
@@ -24,12 +31,13 @@ export function createMapGesture() {
         if (!touches.has(pointer.pointerId)) return null;
         touches.set(pointer.pointerId, { x: pointer.clientX, y: pointer.clientY });
         if (touches.size !== 2 || !touchOrigin) return null;
-        const current = midpoint(touches);
-        return { view: touchOrigin.view, dx: current.x - touchOrigin.x, dy: current.y - touchOrigin.y };
+        return { view: touchOrigin.view, origin: touchOrigin.midpoint,
+          current: midpoint(touches), scale: Math.max(12, distance(touches)) / touchOrigin.distance };
       }
       if (!mouseOrigin || mouseOrigin.id !== pointer.pointerId) return null;
       return { view: mouseOrigin.view,
-        dx: pointer.clientX - mouseOrigin.x, dy: pointer.clientY - mouseOrigin.y };
+        origin: { x: mouseOrigin.x, y: mouseOrigin.y },
+        current: { x: pointer.clientX, y: pointer.clientY }, scale: 1 };
     },
     up(pointer) {
       if (pointer.pointerType === "touch") {

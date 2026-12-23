@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { approximatePropertyPoint } from "../api-lib/mapPostalPoints.js";
-import { cityMarkers, propertyMarkers, toggleCity } from "../src/lib/mapPreviewModel.js";
+import { cityMarkers, propertyMarkers } from "../src/lib/mapPreviewModel.js";
 
 test("looks up a public ZIP centroid locally without a network lookup", () => {
   assert.deepEqual(approximatePropertyPoint({ postal_code: "60152-1234", city: "Marengo", state: "IL" }),
@@ -13,9 +13,7 @@ test("looks up a public ZIP centroid locally without a network lookup", () => {
   assert.equal(approximatePropertyPoint({ postal_code: "", city: "", state: "" }), null);
 });
 
-test("city cards toggle off and city markers drill into distinct property markers", () => {
-  assert.equal(toggleCity("", "Marengo, IL"), "Marengo, IL");
-  assert.equal(toggleCity("Marengo, IL", "Marengo, IL"), "");
+test("city markers drill into distinct property markers", () => {
   const point = { latitude: 42.2442, longitude: -88.6074 };
   const properties = [
     { id: "a", name: "First", point },
