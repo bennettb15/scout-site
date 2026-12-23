@@ -49,7 +49,7 @@ const sections = [
     id: "retention",
     title: "Retention and account deletion",
     paragraphs: [
-      <>You can request deletion of your shared Scout Capture and Reports Portal account on the <a className="text-blue-800 underline" href="https://www.scoutclear.com/account">account page</a>. Confirming a deletion request while signed in immediately ends your access to Scout Capture and the Reports Portal. Account cleanup starts on demand, removes the login and personal profile, and is completed within 30 days. We email you when it is complete. If you cannot sign in, email <a className="text-blue-800 underline" href="mailto:privacy@scoutcapture.com">privacy@scoutcapture.com</a>. We may verify your identity before processing the request.</>,
+      <>You can request deletion of your shared Scout Capture and Reports Portal account on the <a className="text-blue-800 underline" href="https://scoutcapture.com/account">account page</a>. Confirming a deletion request while signed in immediately ends your access to Scout Capture and the Reports Portal. Account cleanup starts on demand, removes the login and personal profile, and is completed within 30 days. We email you when it is complete. If you cannot sign in, email <a className="text-blue-800 underline" href="mailto:privacy@scoutcapture.com">privacy@scoutcapture.com</a>. We may verify your identity before processing the request.</>,
       "Captures, reports, and activity already shared with an active organization remain available to its authorized users as organization records. These records have no fixed deletion date while the organization remains active. We remove the departing account's identifiers from supported attribution and metadata during cleanup. Contributed photographs, notes, and other content may still remain in those shared records and may contain details you supplied. If an organization has no active customer users, its data is scheduled for deletion after 90 days. A verified organization contact can ask us to remove that organization's records sooner.",
       "Your login may stay active even if an administrator revokes your access to every organization.",
       "We keep website inquiry emails for responses and follow-up. We do not currently have a fixed deletion schedule for these emails. You can contact us to ask about or request removal of an inquiry.",
@@ -94,7 +94,7 @@ export default function PrivacyPage() {
         <h1 className="mt-2 text-4xl font-bold tracking-tight sm:text-5xl">Privacy Policy</h1>
         <p className="mt-3 text-sm text-slate-600">Last updated December 17, 2026</p>
         <div className="mt-8 space-y-4 text-base leading-7 text-slate-700">
-          <p>Scout Systems LLC operates Scout Capture for iOS and Android, the Reports Portal, and scoutclear.com. This policy explains how we handle your information when you receive an invitation, use our services, or contact us through our website. We first made Scout Capture available in the United States.</p>
+          <p>Scout Systems LLC operates Scout Capture for iOS and Android, the Reports Portal, and scoutcapture.com. This policy explains how we handle your information when you receive an invitation, use our services, or contact us through our website. We first made Scout Capture available in the United States.</p>
         </div>
         <nav aria-label="Privacy policy sections" className="mt-8 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-slate-900">On this page</h2>

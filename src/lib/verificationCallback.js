@@ -1,7 +1,7 @@
 export const EMAIL_VERIFICATION_TYPES = new Set(["email", "signup"]);
 
 export function verificationLinkValuesFromUrl(url) {
-  const parsedUrl = new URL(url, "https://www.scoutclear.com");
+  const parsedUrl = new URL(url, "https://scoutcapture.com");
   const query = parsedUrl.searchParams;
   const hash = new URLSearchParams(parsedUrl.hash.replace(/^#/, ""));
   const confirmationUrl = confirmationUrlFromParams(query) || hash.get("confirmation_url") || "";

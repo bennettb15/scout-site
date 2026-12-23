@@ -65,6 +65,7 @@ test("new organizations default both Scout owner accounts off for report emails"
   };
 
   await seedNewOrgAdminReportEmailDefaults(service, orgId, [
+    { id: "brian-new-id", email: "BRIAN@SCOUTCAPTURE.COM" },
     { id: "brian-id", email: "BRIAN@SCOUTCLEAR.COM" },
     { id: "bennett-id", email: "bennettb15@gmail.com" },
     { id: "other-id", email: "other-admin@example.com" },
@@ -72,6 +73,7 @@ test("new organizations default both Scout owner accounts off for report emails"
 
   assert.deepEqual(writes, [{
     rows: [
+      { org_id: orgId, user_id: "brian-new-id", report_ready_enabled: false, updated_by: "actor-id" },
       { org_id: orgId, user_id: "brian-id", report_ready_enabled: false, updated_by: "actor-id" },
       { org_id: orgId, user_id: "bennett-id", report_ready_enabled: false, updated_by: "actor-id" },
     ],
