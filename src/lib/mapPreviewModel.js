@@ -16,7 +16,7 @@ export function cityMarkers(cities) {
   }).filter(Boolean);
 }
 
-export function propertyMarkers(properties, issuesByProperty) {
+export function propertyMarkers(properties, issuesByProperty, inspectedIds = null) {
   const positions = new Map();
   return properties.map((property) => {
     if (!property.point) return null;
@@ -27,10 +27,13 @@ export function propertyMarkers(properties, issuesByProperty) {
     const angle = (index % 8) * Math.PI / 4;
     const distance = index === 0 ? 0 : 0.006 * (ring + 1);
     const longitudeScale = Math.max(0.3, Math.cos(property.point.latitude * Math.PI / 180));
+    const issueCount = (issuesByProperty.get(property.id) || []).length;
+    const inspected = !inspectedIds || inspectedIds.has(property.id);
     return {
       id: property.id,
       label: property.name || property.addressLine1 || "Property",
-      count: (issuesByProperty.get(property.id) || []).length,
+      count: inspected || issueCount ? issueCount : "—",
+      inspected,
       kind: "property",
       point: {
         latitude: property.point.latitude + Math.sin(angle) * distance,

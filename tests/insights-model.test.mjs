@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildInsights } from "../src/lib/insightsModel.js";
 
-test("linked camera angles count as one issue while rates use inspected properties", () => {
+test("linked camera angles count as one issue and coverage uses completed reports", () => {
   const properties = [
     { id: "a", city: "Albany", state: "NY" },
     { id: "b", city: "Albany", state: "NY" },
@@ -19,7 +19,6 @@ test("linked camera angles count as one issue while rates use inspected properti
   assert.equal(result.unlinkedRows, 1);
   assert.equal(result.inspected, 2);
   assert.equal(result.affected, 2);
-  assert.deepEqual(result.details[0], { name: "Foundation", issues: 2, affected: 2, cities: 1, rate: 1 });
-  assert.equal(result.cities.find((city) => city.name === "Albany, NY").rate, 1);
-  assert.equal(result.cities.find((city) => city.name === "Buffalo, NY").rate, null);
+  assert.equal(result.tracked, 3);
+  assert.deepEqual(result.issues.map((issue) => issue.propertyId).sort(), ["a", "b", "c"]);
 });

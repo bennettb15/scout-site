@@ -5,7 +5,6 @@ import { readPortalContext, writePortalContext } from "./lib/portalContext";
 import { cityMarkers, propertyMarkers } from "./lib/mapPreviewModel";
 import { createMapGesture } from "./lib/mapGesture";
 import { pointWorld, viewForGesture, worldPoint } from "./lib/mapProjection";
-import { issueBreakdown } from "./lib/mapIssueBreakdown";
 import { buildInsights, cityName } from "./lib/insightsModel";
 import InsightsSections from "./InsightsPreviewPage";
 import "./MapPreviewPage.css";
@@ -45,19 +44,6 @@ function fitView(points, size) {
     }
   }
   return initialView;
-}
-
-function IssueBreakdownChart({ rows }) {
-  const [showAll, setShowAll] = useState(false);
-  const bars = useMemo(() => issueBreakdown(rows), [rows]);
-  if (!bars.length) return <p className="map-chart-empty">No flagged issues recorded.</p>;
-  return <><ol className="map-chart" aria-label="Flagged issues by detail">
-    {bars.slice(0, showAll ? undefined : 5).map((bar) => <li key={bar.label}>
-      <div className="map-chart-label"><span>{bar.label}</span><strong>{bar.count}</strong></div>
-      <div className="map-chart-track" aria-hidden="true"><span style={{ width: `${bar.width}%` }} /></div>
-    </li>)}
-  </ol>{bars.length > 5 && <button type="button" className="map-chart-more" onClick={() => setShowAll(!showAll)}>
-    {showAll ? "Show top 5" : `Show ${bars.length - 5} more details`}</button>}</>;
 }
 
 function MapCanvas({ markers, selectedId, onSelect, onReset, resetKey }) {
@@ -112,8 +98,10 @@ function MapCanvas({ markers, selectedId, onSelect, onReset, resetKey }) {
       if (x < -40 || y < -40 || x > size.width + 40 || y > size.height + 40) return null;
       const description = marker.kind === "city"
         ? `${marker.label}: ${marker.count} properties, ${marker.issueCount} flagged issues`
-        : `${marker.label}: ${marker.count} flagged issues`;
-      return <button key={marker.id} type="button" className={`map-pin ${marker.kind} ${selectedId === marker.id ? "selected" : ""}`}
+        : marker.inspected ? `${marker.label}: ${marker.count} flagged issues`
+          : marker.count === "—" ? `${marker.label}: no completed report`
+            : `${marker.label}: ${marker.count} flagged issues; no completed report`;
+      return <button key={marker.id} type="button" className={`map-pin ${marker.kind} ${marker.inspected === false ? "uninspected" : ""} ${selectedId === marker.id ? "selected" : ""}`}
         style={{ left: x, top: y }} title={description} aria-label={description}
         onClick={() => onSelect(marker.id)}><strong>{marker.count}</strong></button>;
     })}
@@ -185,7 +173,8 @@ export default function MapPreviewPage() {
 
   const insights = useMemo(() => buildInsights(properties, rows, inspections.inspectedPropertyIds),
     [properties, rows, inspections]);
-  const distinctRows = useMemo(() => insights.issues.map((issue) => ({ ...issue, detailType: issue.detail })), [insights]);
+  const inspectedSet = useMemo(() => new Set(inspections.inspectedPropertyIds), [inspections]);
+  const distinctRows = insights.issues;
   const issuesByProperty = useMemo(() => {
     const grouped = new Map();
     for (const row of distinctRows) {
@@ -209,13 +198,15 @@ export default function MapPreviewPage() {
   }, [properties, issuesByProperty]);
   const activeCity = cities.find((item) => item.name === city);
   const markers = useMemo(() => activeCity
-    ? propertyMarkers(activeCity.properties, issuesByProperty)
-    : cityMarkers(cities), [activeCity, issuesByProperty, cities]);
+    ? propertyMarkers(activeCity.properties, issuesByProperty, inspectedSet)
+    : cityMarkers(cities), [activeCity, issuesByProperty, inspectedSet, cities]);
   const shownProperties = properties.filter((property) => {
     const name = cityName(property);
     const haystack = `${property.name || ""} ${property.addressLine1 || ""} ${name}`.toLowerCase();
     return (!city || city === name) && haystack.includes(query.trim().toLowerCase());
-  });
+  }).sort((a, b) => (issuesByProperty.get(b.id)?.length || 0) - (issuesByProperty.get(a.id)?.length || 0)
+    || Number(inspectedSet.has(b.id)) - Number(inspectedSet.has(a.id))
+    || String(a.name || "").localeCompare(String(b.name || "")));
   const selected = properties.find((property) => property.id === selectedId);
   const selectedIssues = selected ? issuesByProperty.get(selected.id) || [] : [];
   function openPunchList(property) {
@@ -225,8 +216,8 @@ export default function MapPreviewPage() {
   if (!session) return <main className="map-page"><div className="map-shell"><h1>Map preview</h1><p>Sign in to view the map.</p><a href="/reports">Sign in</a></div></main>;
   if (error && !orgs.length) return <main className="map-page"><div className="map-shell"><h1>Map preview</h1><p role="alert">{error}</p><a href="/reports">Back to Reports</a></div></main>;
   return <main className="map-page"><div className="map-shell">
-    <div className="map-heading"><div><span className="map-eyebrow">PRIVATE PREVIEW</span><h1>Portfolio map &amp; insights</h1>
-      <p>Explore property locations, flagged issues, and patterns across cities.</p></div>
+    <div className="map-heading"><div><span className="map-eyebrow">PRIVATE PREVIEW</span><h1>Property overview</h1>
+      <p>See inspection coverage and where recorded flags are concentrated.</p></div>
       <button type="button" className="map-refresh" onClick={() => { reads.clear(); setRefreshKey((key) => key + 1); }}><RefreshCw size={15} /> Refresh</button></div>
     <div className="map-toolbar">
       <label>Organization<select value={orgId} onChange={(event) => {
@@ -239,6 +230,7 @@ export default function MapPreviewPage() {
     {error && <p className="map-error" role="alert">{error}</p>}
     {loading || (orgId && loadedDataOrgId !== orgId)
       ? <p className="map-loading">Loading property and issue history…</p> : !error && <>
+    <InsightsSections properties={properties} rows={rows} inspections={inspections} city={city} />
     <div className="map-layout">
       <div className="map-main">
         <MapCanvas markers={markers} selectedId={city ? selectedId : ""} resetKey={resetKey}
@@ -253,11 +245,12 @@ export default function MapPreviewPage() {
           <span> Use two fingers to move or pinch. Locations are approximate.</span></p>
         <details className="map-notes"><summary>Map data notes</summary><p>Locations use <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> postal data. Issue counts include recorded flags at every resolution status.</p></details>
       </div>
-      <aside className="map-sidebar"><div className="map-section-title"><h2>{selected ? "Property details" : city ? `Properties in ${city}` : "Properties"}</h2><span>{shownProperties.length} shown</span></div>
+      <aside className="map-sidebar"><div className="map-section-title"><h2>{selected ? "Property details" : city ? `Properties in ${city}` : "Properties"}</h2>
+        {!selected && <span>{shownProperties.length} shown · most flags first</span>}</div>
         {selected ? <div className="map-selected"><button type="button" className="map-back" onClick={() => setSelectedId("")}>← All properties</button>
           <h3>{selected.name || "Unnamed property"}</h3><p>{[selected.addressLine1, selected.city, selected.state, selected.postalCode].filter(Boolean).join(", ")}</p>
-          <div className="map-selected-count"><strong>{selectedIssues.length}</strong><span>flagged issues, any resolution</span></div>
-          <h4 className="map-chart-heading">Issues by detail</h4><IssueBreakdownChart rows={selectedIssues} />
+          <div className="map-selected-count"><strong>{!inspectedSet.has(selected.id) && !selectedIssues.length ? "—" : selectedIssues.length}</strong>
+            <span>{inspectedSet.has(selected.id) ? "recorded flags, any resolution" : "no completed report"}</span></div>
           <a className="map-open-link" href="/punch-list" onClick={() => openPunchList(selected)}>Open Punch List ↗</a>
         </div> : <><label className="map-search"><Search size={16} /><input type="search" placeholder="Search properties" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
           <div className="map-property-list">{shownProperties.map((property) => <button key={property.id} type="button" onClick={() => {
@@ -265,13 +258,12 @@ export default function MapPreviewPage() {
             setSelectedId(property.id);
           }}>
             <span className="map-property-icon"><MapPin size={16} /></span><span><strong>{property.name || "Unnamed property"}</strong>
-              <small>{[property.city, property.state].filter(Boolean).join(", ") || "City unavailable"}</small></span>
-            <b>{(issuesByProperty.get(property.id) || []).length}</b></button>)}
+              <small>{cityName(property)}{!inspectedSet.has(property.id) && " · No completed report"}</small></span>
+            <b>{inspectedSet.has(property.id) || (issuesByProperty.get(property.id) || []).length
+              ? (issuesByProperty.get(property.id) || []).length : "—"}</b></button>)}
             {!shownProperties.length && <p className="map-empty-list">No properties match these filters.</p>}</div></>}
       </aside>
     </div>
-    <InsightsSections properties={properties} rows={rows} inspections={inspections} city={city}
-      onCityChange={(name) => { setCity(name); setSelectedId(""); }} />
     </>}
   </div></main>;
 }

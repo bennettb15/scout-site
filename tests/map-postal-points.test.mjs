@@ -25,5 +25,7 @@ test("city markers drill into distinct property markers", () => {
   assert.equal(cityMarker.issueCount, 1);
   const markers = propertyMarkers(properties, issuesByProperty);
   assert.deepEqual(markers.map((marker) => marker.count), [1, 0]);
+  assert.deepEqual(propertyMarkers(properties, issuesByProperty, new Set(["a"]))
+    .map((marker) => marker.count), [1, "—"]);
   assert.notDeepEqual(markers[0].point, markers[1].point);
 });

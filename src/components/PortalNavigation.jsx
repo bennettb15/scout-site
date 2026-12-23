@@ -13,7 +13,7 @@ const LINKS = [
 ];
 
 export default function PortalNavigation({ active, className = "", mapPreview = false }) {
-  const links = mapPreview ? [...LINKS, { id: "map-preview", href: "/map-preview", label: "Map & Insights", Icon: MapPin }] : LINKS;
+  const links = mapPreview ? [...LINKS, { id: "map-preview", href: "/map-preview", label: "Property Overview", Icon: MapPin }] : LINKS;
   const activeLink = active === "insights-preview" ? "map-preview" : active;
   const currentLabel = links.find((link) => link.id === activeLink)?.label ||
     (active === "account" ? "Account" : active === "admin" ? "Admin" : active === "tutorials" ? "Tutorials" : "Menu");
