@@ -2,7 +2,6 @@ import { normalizeEmail } from "./portalAdminAccess.js";
 
 export const PRIVATE_CUSTOMER_EMAILS = new Set([
   "brian@scoutcapture.com",
-  "brian@scoutclear.com",
   "bennettb15@gmail.com",
 ]);
 
