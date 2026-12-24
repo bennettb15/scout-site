@@ -8,9 +8,9 @@ import {
 } from "../api-lib/customerLifecycle.js";
 import { visiblePortalPeopleForActor } from "../api-lib/portalAdminAccess.js";
 
-test("Scout owner logins can manage private customer dates across Brian's email change", () => {
+test("Scout owner logins can manage private customer dates", () => {
   assert.equal(canManageCustomerLifecycle("brian@scoutcapture.com"), true);
-  assert.equal(canManageCustomerLifecycle("BRIAN@SCOUTCLEAR.COM"), true);
+  assert.equal(canManageCustomerLifecycle("BRIAN@SCOUTCLEAR.COM"), false);
   assert.equal(canManageCustomerLifecycle("bennettb15@gmail.com"), true);
   assert.equal(canManageCustomerLifecycle("customer.owner@example.com"), false);
   assert.equal(canManageCustomerLifecycle("customer.manager@example.com"), false);
@@ -23,7 +23,7 @@ test("customer owners and managers do not receive platform admin email rows", ()
     { email: "bennettb15@gmail.com", role: "owner" },
     { email: "customer.owner@example.com", role: "owner" },
   ];
-  assert.deepEqual(visiblePortalPeopleForActor(rows, false), [rows[3]]);
+  assert.deepEqual(visiblePortalPeopleForActor(rows, false), [rows[1], rows[3]]);
   assert.deepEqual(visiblePortalPeopleForActor(rows, true), rows);
 });
 

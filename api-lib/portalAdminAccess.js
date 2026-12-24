@@ -4,7 +4,6 @@ export const PRIMARY_ADMIN_EMAIL = "brian@scoutcapture.com";
 export const DEFAULT_ADMIN_EMAILS = [
   "bennettb15@gmail.com",
   PRIMARY_ADMIN_EMAIL,
-  "brian@scoutclear.com",
 ];
 
 export const ORDINARY_ACCESS_ROLES = new Set(["viewer", "field"]);
